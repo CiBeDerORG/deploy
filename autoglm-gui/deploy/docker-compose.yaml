@@ -1,0 +1,23 @@
+name: autoglm-gui
+
+services:
+  autoglm-gui:
+    image: "${DEPLOY_AUTOGLM_GUI_IMAGE:?请通过 Deploy 部署入口加载镜像版本}"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${AUTOGLM_GUI_BIND_IP:?缺少监听地址}:${AUTOGLM_GUI_HTTP_PORT:?缺少访问端口}:8000"
+    environment:
+      AUTOGLM_CORS_ORIGINS: ""
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - ../data/autoglm:/root/.config/autoglm
+      - ../data/adb:/root/.android
+      - ../data/logs:/app/logs
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --show-error, "http://127.0.0.1:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s

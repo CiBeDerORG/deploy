@@ -1,0 +1,57 @@
+schema_version: 2
+id: autoglm-gui
+name: AutoGLM-GUI
+summary: 在主机上运行的 Android 自动化 Web 控制台，可连接已开启无线调试的设备。
+category: developer
+homepage: https://github.com/suyiiyii/AutoGLM-GUI
+runtime:
+  kind: docker_compose
+  compose_project: autoglm-gui
+  compose_file: deploy/docker-compose.yaml
+  requires_root: true
+compatibility:
+  platforms: [linux, fnos, macos]
+  architectures: [amd64, arm64]
+  requires_docker: true
+  requires_compose_v2: true
+package:
+  files:
+  - {source: autoglm-gui/deploy/docker-compose.yaml, destination: autoglm-gui/deploy/docker-compose.yaml}
+  - {source: autoglm-gui/deploy/install.sh, destination: autoglm-gui/deploy/install.sh, mode: '0755'}
+  - {source: autoglm-gui/deploy/update.sh, destination: autoglm-gui/deploy/update.sh, mode: '0755'}
+  - {source: autoglm-gui/deploy/uninstall.sh, destination: autoglm-gui/deploy/uninstall.sh, mode: '0755'}
+  - {source: autoglm-gui/config.yaml, destination: autoglm-gui/config.yaml}
+  - {source: autoglm-gui/secrets.yaml, destination: autoglm-gui/secrets.yaml}
+  - {source: autoglm-gui/deploy/config.env.example, destination: autoglm-gui/deploy/config.env.example}
+  - {source: autoglm-gui/deploy/config.secrets.example, destination: autoglm-gui/deploy/config.secrets.example}
+  - {source: lib/platform.sh, destination: deploy/lib/platform.sh}
+  - {source: lib/app-config.sh, destination: deploy/lib/app-config.sh}
+  - {source: lib/image-sources.sh, destination: deploy/lib/image-sources.sh}
+  - {source: lib/versions.sh, destination: deploy/lib/versions.sh}
+  - {source: lib/versions.env, destination: deploy/lib/versions.env}
+ports:
+- id: web
+  label: Web 控制台
+  protocol: tcp
+  purpose: web
+  host_port_key: AUTOGLM_GUI_HTTP_PORT
+  bind_address_key: AUTOGLM_GUI_BIND_IP
+  container_port: 8000
+  service: autoglm-gui
+  path: /
+actions:
+  install: {strategy: script, path: deploy/install.sh}
+  update: {strategy: script, path: deploy/update.sh}
+  uninstall: {strategy: script, path: deploy/uninstall.sh}
+verification:
+  mode: docker_compose
+  required_services: [autoglm-gui]
+  state: healthy
+  timeout_seconds: 180
+data:
+  paths: [autoglm-gui/data/autoglm, autoglm-gui/data/adb, autoglm-gui/data/logs]
+  named_volumes: []
+  default_retain: true
+configuration:
+  config: config.yaml
+  secrets: secrets.yaml

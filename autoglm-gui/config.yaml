@@ -1,0 +1,15 @@
+fields:
+- key: AUTOGLM_GUI_HTTP_PORT
+  label: Web 访问端口
+  description: AutoGLM-GUI 的宿主机 TCP 端口
+  type: port
+  required: true
+  default: 8000
+  custom_input: true
+- key: AUTOGLM_GUI_BIND_IP
+  label: Web 监听地址
+  description: 默认仅允许本机访问。上游面板无登录认证，仅在受控网络中填写专用内网 IPv4 地址。
+  type: ipv4
+  required: true
+  default: 127.0.0.1
+  custom_input: true
