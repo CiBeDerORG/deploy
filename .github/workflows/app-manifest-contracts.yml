@@ -20,6 +20,7 @@ on:
       - "tools/validate_app_manifest.py"
       - "portainer/deploy/**"
       - "portainer/app.yaml"
+      - "autoglm-gui/**"
       - "sub2api/deploy/**"
       - "sub2api/app.yaml"
       - "qoder2api-hub/**"

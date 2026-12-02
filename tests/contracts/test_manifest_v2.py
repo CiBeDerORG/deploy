@@ -35,6 +35,18 @@ class AppConfigurationTests(unittest.TestCase):
         result = validate(ROOT / "easytier/app.yaml", ROOT)
         self.assertEqual(result["id"], "easytier")
 
+    def test_autoglm_gui_manifest_keeps_unauthenticated_web_local_by_default(self):
+        app = ROOT / "autoglm-gui"
+        result = validate(app / "app.yaml", ROOT)
+        self.assertEqual(result["primary_port_id"], "web")
+        self.assertEqual(result["required_services"], ["autoglm-gui"])
+        fields = {
+            field["key"]: field
+            for field in yaml.safe_load((app / "config.yaml").read_text())["fields"]
+        }
+        self.assertEqual(fields["AUTOGLM_GUI_BIND_IP"]["default"], "127.0.0.1")
+        self.assertEqual(fields["AUTOGLM_GUI_HTTP_PORT"]["default"], 8000)
+
     def test_select_and_conditional_field_metadata_is_generic(self):
         fields = [
             {

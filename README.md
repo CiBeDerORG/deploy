@@ -110,6 +110,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1 list
 | EasyNetTopo | `7017/HTTP`（监听 IP 可配置） | 单容器 Docker Compose，支持 GHCR 镜像轮换 | [部署与首次登录](./easynettopo/README.md) |
 | EasyHostAgent | `7018/HTTP 或 HTTPS`（可配置） | Linux/fnOS 原生 systemd，GitHub Release 双架构二进制，可选离线安装包 | [原生部署说明](./easyhostagent/README.md) |
 | OpenCode V2 | `7003/TCP` | Docker Compose | [opencode/README.md](./opencode/README.md) |
+| AutoGLM-GUI | `8000/TCP`（默认仅本机监听） | 主机应用商店 / Docker Compose | [AutoGLM-GUI 部署说明](./autoglm-gui/README.md) |
 | FRPS | `7000/TCP`，后台 `7001/TCP` | Docker Compose | [frps/README.md](./frps/README.md) |
 | EasyTier | Core `7005`，RPC `7006`，Web `7007`，Config `7008/UDP` | Docker / OpenWrt | [easytier/README.md](./easytier/README.md) |
 | EasyTier 手机执行器 | `8766/TCP`（默认仅本机监听） | 独立 Docker Compose，Linux amd64 | [easytier-automation-executor/README.md](./easytier-automation-executor/README.md) |

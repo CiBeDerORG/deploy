@@ -16,6 +16,7 @@ macOS 通用部署命令（请用普通用户运行，不要 sudo）：
   bash deploy.sh <应用> sync
   bash deploy.sh easynettopo install|update|uninstall
   bash deploy.sh portainer install|update|uninstall
+  bash deploy.sh autoglm-gui install|update|uninstall
   bash deploy.sh maestro install|update|uninstall
   bash deploy.sh easyhostagent install|update|force-update|uninstall|status|identity|pairing
 
@@ -111,7 +112,7 @@ list_tasks() {
         [[ -f "$installer" ]] || continue
         task="$(basename "$(dirname "$(dirname "$installer")")")"
         case "$task" in
-            easynettopo|portainer) available="安装/更新/卸载/同步" ;;
+            autoglm-gui|easynettopo|portainer) available="安装/更新/卸载/同步" ;;
             easyhostagent) available="原生 LaunchAgent 安装/更新/卸载/身份/配对" ;;
             *) available="仅同步；原生或 Docker 安装尚未适配" ;;
         esac
@@ -254,10 +255,15 @@ case "${1:-}" in
             esac
         fi
         case "$action" in
-            sync) sync_task "$task" ;;
+            sync)
+                sync_task "$task"
+                if [[ "$task" == autoglm-gui ]]; then
+                    /bin/bash -c 'source "$1"; deploy_load_app_config "$2" autoglm-gui' \
+                        deploy-config "$ENV_DIR/lib/app-config.sh" "$SOFTWARE_ROOT"
+                fi ;;
             install|update|uninstall)
                 case "$task" in
-                    easynettopo|portainer) ;;
+                    autoglm-gui|easynettopo|portainer) ;;
                     *) die "$task 暂未适配 macOS 安装，请勿直接运行它的 Linux/systemd 安装脚本（可使用 sync）" ;;
                 esac
                 ensure_env
@@ -268,6 +274,11 @@ case "${1:-}" in
                 command -v lockf >/dev/null 2>&1 || die "系统缺少 lockf，无法安全执行并发部署"
                 mkdir -p "$ENV_DIR/state"
                 # macOS 自带 lockf：锁文件保留，确保并发部署不会互相覆盖。
+                if [[ "$task" == autoglm-gui ]]; then
+                    lockf -k -t 0 "$ENV_DIR/state/$task.macos.lock" /bin/bash \
+                        "$SOFTWARE_ROOT/$task/deploy/$action.sh"
+                    exit
+                fi
                 lockf -k -t 0 "$ENV_DIR/state/$task.macos.lock" /bin/bash \
                     "$ROOT_DIR/macos/compose-install.sh" "$task" "$action" "$SOFTWARE_ROOT" ;;
             *) die "不支持操作：$action" ;;

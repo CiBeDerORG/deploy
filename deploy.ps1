@@ -377,6 +377,7 @@ function Ensure-HexSecret {
 function Get-TaskNames {
     $tasks = @()
     foreach ($directory in Get-ChildItem -LiteralPath $script:RootDir -Directory) {
+        if ($directory.Name -eq 'autoglm-gui') { continue }
         if (Test-Path -LiteralPath (Join-Path $directory.FullName 'deploy\install.sh')) { $tasks += $directory.Name }
     }
     return @($tasks | Sort-Object)
@@ -534,7 +535,7 @@ function Load-RepositoryVersions {
     $required = @(
         'EASYHOSTAGENT_RELEASE','GITHUB_RUNNER_VERSION','EASYNETTOPO_IMAGE',
         'EASYTIER_IMAGE','EASYTIER_EXECUTOR_IMAGE','FRPS_IMAGE','PORTAINER_IMAGE',
-        'FLATNAS_IMAGE','WEBTOP_IMAGE','OPENHANDS_IMAGE','QODER2API_HUB_IMAGE',
+        'FLATNAS_IMAGE','WEBTOP_IMAGE','OPENHANDS_IMAGE','QODER2API_HUB_IMAGE','AUTOGLM_GUI_IMAGE',
         'MIHOMO_IMAGE','SUB2API_IMAGE','SUB2API_POSTGRES_IMAGE','SUB2API_REDIS_IMAGE',
         'OPENCODE_BASE_IMAGE','OPENCODE_LOCAL_IMAGE','OPENCODE_CLI_VERSION',
         'MIHOMO_METACUBEXD_VERSION','MIHOMO_KERNEL_VERSION','MIHOMO_NODE_VERSION'
