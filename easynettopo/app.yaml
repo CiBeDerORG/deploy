@@ -1,6 +1,7 @@
 schema_version: 2
 id: easynettopo
 name: EasyNetTopo
+sort_order: 30
 summary: 主机与应用管理控制台；当前应用商店只提供已安装实例的更新操作
 enabled: true
 category: infrastructure

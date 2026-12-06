@@ -1,6 +1,7 @@
 schema_version: 2
 id: opencode
 name: OpenCode
+sort_order: 70
 summary: 基于 Docker 的 OpenCode Web 编程服务与独立开发工作空间
 enabled: false
 category: developer

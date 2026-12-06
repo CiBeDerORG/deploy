@@ -1,0 +1,7 @@
+catalog_only: true
+id: easyhostagent
+name: EasyHostAgent
+sort_order: 20
+summary: 宿主机原生代理，负责主机配对、状态采集和应用管理。
+category: infrastructure
+icon: assets/icon.svg

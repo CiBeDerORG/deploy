@@ -1,6 +1,7 @@
 schema_version: 2
 id: autoglm-gui
 name: AutoGLM-GUI
+sort_order: 10
 summary: 在主机上运行的 Android 自动化 Web 控制台，可连接已开启无线调试的设备。
 category: developer
 homepage: https://github.com/suyiiyii/AutoGLM-GUI

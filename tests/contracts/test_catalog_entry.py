@@ -41,7 +41,8 @@ class CatalogEntryTests(unittest.TestCase):
         self.assertFalse(validate(self.path, self.root)["enabled"])
 
     def test_catalog_mode_requires_valid_metadata_and_has_no_execution_fields(self):
-        for changes in ({"enabled": "yes"}, {"catalog_only": False}, {"id": "../app"},
+        for changes in ({"enabled": "yes"}, {"sort_order": "20"}, {"sort_order": float("inf")},
+                        {"catalog_only": False}, {"id": "../app"},
                         {"actions": {}}, {"schema_version": 2}, {"runtime": {}}):
             with self.subTest(changes=changes):
                 self.write({**self.entry, **changes})

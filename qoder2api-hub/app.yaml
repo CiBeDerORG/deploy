@@ -1,6 +1,7 @@
 schema_version: 2
 id: qoder2api-hub
 name: Qoder2API Hub
+sort_order: 90
 summary: 支持多账号管理的 Qoder API 网关，兼容 OpenAI 与 Anthropic 接口
 enabled: false
 category: developer

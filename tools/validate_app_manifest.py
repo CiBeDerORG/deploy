@@ -248,6 +248,8 @@ def validate(manifest: Path, root: Path = DEFAULT_ROOT, schema_path: Path | None
         location = ".".join(str(i) for i in err.absolute_path) or "root"
         # Avoid echoing secret default values from validator diagnostics.
         raise ManifestError(f"Schema validation failed at {location}: {err.validator}")
+    if "sort_order" in data:
+        require(abs(data["sort_order"]) <= sys.float_info.max, "sort_order 必须为有限数值")
     app = data["id"]
     if catalog_entry:
         require(manifest.name in ("app.yaml", "app.yml"), "商店配置文件名应为 app.yaml 或 app.yml")

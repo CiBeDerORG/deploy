@@ -38,6 +38,7 @@
       "minLength": 1,
       "maxLength": 100
     },
+    "sort_order": { "type": "number", "description": "主机商店展示顺序，数值越小越靠前。" },
     "summary": {
       "type": "string",
       "description": "User-facing short description.",
