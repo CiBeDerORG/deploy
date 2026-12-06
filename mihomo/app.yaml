@@ -1,6 +1,7 @@
 schema_version: 2
 id: mihomo
 name: Mihomo
+sort_order: 60
 summary: 集成 Mihomo 代理内核、MetaCubeXD Web 面板和管理服务的 Docker 应用
 category: network
 runtime:

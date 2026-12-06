@@ -1,6 +1,7 @@
 schema_version: 2
 id: sub2api
 name: Sub2API
+sort_order: 100
 summary: 集成 PostgreSQL 和 Redis 的 API 服务与管理系统
 category: developer
 runtime:

@@ -1,6 +1,7 @@
 schema_version: 2
 id: easytier
 name: EasyTier
+sort_order: 40
 summary: EasyTier 官方镜像组网节点，可选择云端配置中心或普通节点角色
 category: network
 homepage: https://www.easytier.cn/

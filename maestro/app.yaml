@@ -2,5 +2,6 @@ native_install: macos_homebrew
 enabled: true
 id: maestro
 name: Maestro
+sort_order: 50
 summary: Android 界面自动化工具，通过 Homebrew 安装在所选 Mac 上，可使用 ADB 连接安卓设备并执行 YAML 流程。
 category: developer

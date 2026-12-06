@@ -1,6 +1,7 @@
 schema_version: 2
 id: portainer
 name: Portainer
+sort_order: 80
 summary: 用于管理 Docker 容器、镜像和 Compose 项目的 Web 控制台
 category: infrastructure
 homepage: https://www.portainer.io/

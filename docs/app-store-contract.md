@@ -6,6 +6,8 @@
 
 EasyNetTopo 同步固定的 Git 提交，在仓库内读取名为 `app.yaml` 或 `app.yml` 的文件。商店使用配置中的 `id` 标识应用，同一个源内的 ID 必须唯一。顶层 `enabled` 默认为 `true`。设为 `false` 后，下次成功同步时该应用会从可选应用列表隐藏，主机上已有的文件和数据会保留。
 
+每个应用可在自己的 `app.yaml` 中声明数值字段 `sort_order`，例如 `sort_order: 20`。商店按数值升序展示，未声明的条目排在有值的条目之后。同值或都未声明时按应用名称排序。首次启用该字段前先升级 EasyNetTopo，以便控制端校验新版清单。后续调整排序值只需刷新应用源。EasyHostAgent 的原生管理卡片通过 `easyhostagent/app.yaml` 声明展示顺序。
+
 展示条目和 macOS 原生安装条目都可位于任意目录。两者共用 `id`、`name`、`summary`、`category`、`enabled` 和可选的 `icon`。图标路径相对于配置文件所在目录。每份配置选择一种模式。
 
 - `catalog_only: true` 发布展示卡片，适用于通过其他方式安装的工具。
