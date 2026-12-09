@@ -377,7 +377,7 @@ function Ensure-HexSecret {
 function Get-TaskNames {
     $tasks = @()
     foreach ($directory in Get-ChildItem -LiteralPath $script:RootDir -Directory) {
-        if ($directory.Name -eq 'autoglm-gui') { continue }
+        if ($directory.Name -in @('autoglm-gui','deepseek-harness')) { continue }
         if (Test-Path -LiteralPath (Join-Path $directory.FullName 'deploy\install.sh')) { $tasks += $directory.Name }
     }
     return @($tasks | Sort-Object)
@@ -538,7 +538,8 @@ function Load-RepositoryVersions {
         'FLATNAS_IMAGE','WEBTOP_IMAGE','OPENHANDS_IMAGE','QODER2API_HUB_IMAGE','AUTOGLM_GUI_IMAGE',
         'MIHOMO_IMAGE','SUB2API_IMAGE','SUB2API_POSTGRES_IMAGE','SUB2API_REDIS_IMAGE',
         'OPENCODE_BASE_IMAGE','OPENCODE_LOCAL_IMAGE','OPENCODE_CLI_VERSION',
-        'MIHOMO_METACUBEXD_VERSION','MIHOMO_KERNEL_VERSION','MIHOMO_NODE_VERSION'
+        'MIHOMO_METACUBEXD_VERSION','MIHOMO_KERNEL_VERSION','MIHOMO_NODE_VERSION',
+        'DSH_BASE_IMAGE','DSH_LOCAL_IMAGE','DSH_VERSION','DSH_AUTH_VERSION'
     )
     foreach ($key in $versions.Keys) {
         if ($required -notcontains $key) { throw "仓库版本文件含未知键：$key" }

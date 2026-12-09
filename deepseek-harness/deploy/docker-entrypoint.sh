@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+mkdir -p "$HOME"
+export DSH_INTERNAL_IP
+DSH_INTERNAL_IP="$(node -e 'console.log(Object.values(require("os").networkInterfaces()).flat().find(x=>x.family==="IPv4"&&!x.internal)?.address||"")')"
+[[ -n "$DSH_INTERNAL_IP" && -n "${DSH_PUBLIC_AUTHORITY:-}" ]] || { echo 'DSH 网络配置无效' >&2; exit 1; }
+# 上游日志可能包含初始化令牌、launch token 或模型凭据，不持久化、不转发到 Docker 日志。
+dsh_pid='' gateway_pid=''
+cleanup() {
+  [[ -z "$gateway_pid" ]] || kill "$gateway_pid" 2>/dev/null || true
+  [[ -z "$dsh_pid" ]] || kill "$dsh_pid" 2>/dev/null || true
+  wait || true
+}
+trap cleanup EXIT
+trap 'exit 143' TERM INT
+plugin="$DSH_HOME/profiles/web/node_modules/dsh-webui-auth/package.json"
+installed="$(node -e 'try { console.log(require(process.argv[1]).version) } catch {}' "$plugin")"
+if [[ "$installed" != "$DSH_AUTH_VERSION" ]]; then
+  dsh plugin --profile web add "dsh-webui-auth@$DSH_AUTH_VERSION" >/dev/null 2>&1 || { echo '认证插件安装失败，请检查网络、版本与数据目录权限' >&2; exit 1; }
+fi
+cd /workspace
+dsh web --no-open --host "$DSH_INTERNAL_IP" --port 3081 --trusted-host "$DSH_PUBLIC_AUTHORITY" --public-url "http://$DSH_PUBLIC_AUTHORITY/" >/dev/null 2>&1 &
+dsh_pid=$!
+node /opt/dsh/auth-gateway.mjs &
+gateway_pid=$!
+# 任一进程退出均停止容器；Compose 负责重启。
+wait -n "$dsh_pid" "$gateway_pid" || exit 1
+exit 1

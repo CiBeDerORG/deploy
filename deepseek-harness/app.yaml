@@ -1,0 +1,114 @@
+schema_version: 2
+id: deepseek-harness
+name: DeepSeek Harness
+summary: DeepSeek Harness Docker Web 编程服务，使用 dsh-webui-auth 认证
+category: developer
+enabled: false
+runtime:
+  kind: docker_compose
+  compose_project: deepseek-harness
+  compose_file: deploy/docker-compose.yaml
+  requires_root: true
+compatibility:
+  platforms:
+  - linux
+  - fnos
+  - macos
+  architectures:
+  - amd64
+  - arm64
+  requires_docker: true
+  requires_compose_v2: true
+package:
+  files:
+  - source: deepseek-harness/deploy/docker-compose.yaml
+    destination: deepseek-harness/deploy/docker-compose.yaml
+    mode: '0644'
+  - source: deepseek-harness/deploy/Dockerfile
+    destination: deepseek-harness/deploy/Dockerfile
+    mode: '0644'
+  - source: deepseek-harness/deploy/docker-entrypoint.sh
+    destination: deepseek-harness/deploy/docker-entrypoint.sh
+    mode: '0755'
+  - source: deepseek-harness/deploy/auth-gateway.mjs
+    destination: deepseek-harness/deploy/auth-gateway.mjs
+    mode: '0644'
+  - source: deepseek-harness/deploy/read-setup-token.mjs
+    destination: deepseek-harness/deploy/read-setup-token.mjs
+    mode: '0644'
+  - source: deepseek-harness/deploy/install-result.mjs
+    destination: deepseek-harness/deploy/install-result.mjs
+    mode: '0644'
+  - source: deepseek-harness/deploy/common.sh
+    destination: deepseek-harness/deploy/common.sh
+    mode: '0755'
+  - source: deepseek-harness/deploy/install.sh
+    destination: deepseek-harness/deploy/install.sh
+    mode: '0755'
+  - source: deepseek-harness/deploy/update.sh
+    destination: deepseek-harness/deploy/update.sh
+    mode: '0755'
+  - source: deepseek-harness/deploy/uninstall.sh
+    destination: deepseek-harness/deploy/uninstall.sh
+    mode: '0755'
+  - source: deepseek-harness/deploy/get-install-result.sh
+    destination: deepseek-harness/deploy/get-install-result.sh
+    mode: '0755'
+  - source: deepseek-harness/deploy/config.env.example
+    destination: deepseek-harness/deploy/config.env.example
+    mode: '0644'
+  - source: deepseek-harness/deploy/config.secrets.example
+    destination: deepseek-harness/deploy/config.secrets.example
+    mode: '0644'
+  - source: deepseek-harness/config.yaml
+    destination: deepseek-harness/config.yaml
+    mode: '0644'
+  - source: deepseek-harness/secrets.yaml
+    destination: deepseek-harness/secrets.yaml
+    mode: '0644'
+  - source: lib/versions.env
+    destination: deploy/lib/versions.env
+    mode: '0644'
+  - source: lib/versions.sh
+    destination: deploy/lib/versions.sh
+    mode: '0644'
+  - source: lib/platform.sh
+    destination: deploy/lib/platform.sh
+    mode: '0644'
+  - source: lib/app-config.sh
+    destination: deploy/lib/app-config.sh
+    mode: '0644'
+ports:
+- id: web
+  label: DSH Web
+  protocol: tcp
+  purpose: web
+  host_port_key: DSH_PORT
+  container_port: 3080
+  service: deepseek-harness
+  path: /
+  bind_address_key: DSH_BIND_IP
+actions:
+  install:
+    strategy: script
+    path: deploy/install.sh
+  update:
+    strategy: script
+    path: deploy/update.sh
+  uninstall:
+    strategy: script
+    path: deploy/uninstall.sh
+verification:
+  mode: docker_compose
+  required_services:
+  - deepseek-harness
+  state: healthy
+  timeout_seconds: 240
+data:
+  paths:
+  - deepseek-harness/data
+  named_volumes: []
+  default_retain: true
+configuration:
+  config: config.yaml
+  secrets: secrets.yaml
