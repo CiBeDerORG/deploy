@@ -54,7 +54,7 @@ export function probeAuth({ targetHost, targetPort, authority, timeout = 3000, c
 
 // 使用非回环地址连接 DSH，避免触发插件的桌面端回环宿主豁免。
 // 网关只校验上游插件会话，不创建任何账号、密码或会话。
-export function createGateway({ targetHost, targetPort, authority, trustedAuthorities = [], timeout = 3000 }) {
+export function createGateway({ targetHost, targetPort, authority, trustedAuthorities = [], wildcardIPv4 = false, timeout = 3000 }) {
   if (!isIPv4(targetHost) || targetHost.startsWith('127.') || targetHost === '0.0.0.0') throw new Error('DSH 内部地址必须为非回环 IPv4');
   if (!Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535 || !authority || /[\s/\\@]/.test(authority)) throw new Error('网关配置错误');
   // 附加 authority 只接受部署脚本枚举的具体 IPv4，并约束访问端口。
@@ -66,9 +66,45 @@ export function createGateway({ targetHost, targetPort, authority, trustedAuthor
     if (!isIPv4(pieces[0]) || pieces[0] === '0.0.0.0' || pieces.length !== (port ? 2 : 1) || (port && pieces[1] !== port)) throw new Error('DSH 受信任地址配置错误');
     allowed.add(candidate);
   }
-  const probe = (host, cookie) => probeAuth({targetHost,targetPort,authority:host,timeout,cookie});
+  function ipv4Authority(value) {
+    if (typeof value !== 'string') return false;
+    const parts = value.split(':');
+    return isIPv4(parts[0]) && parts[0] !== '0.0.0.0' &&
+      (port ? parts.length === 2 && parts[1] === port : parts.length === 1);
+  }
+  // NAT 公网 IPv4 不一定存在于宿主网卡。仅在显式全网卡绑定时接纳
+  // 同端口数字 IPv4，拒绝任意 DNS Host；外侧同源验证后才转换为核心已信任地址。
+  function upstreamAuthority(req) {
+    return allowed.has(req.headers.host) ? req.headers.host : authority;
+  }
+  function requestHeaders(req, upgrade = false) {
+    const target = upstreamAuthority(req);
+    const headers = headersFor(req.headers,target,upgrade);
+    if (target !== req.headers.host) {
+      if (headers.origin) headers.origin = 'http://' + target;
+      if (headers.referer) {
+        try {
+          const referer = new URL(headers.referer);
+          if (referer.origin === 'http://' + req.headers.host) {
+            headers.referer = 'http://' + target + referer.pathname + referer.search + referer.hash;
+          } else delete headers.referer;
+        } catch { delete headers.referer; }
+      }
+      if (!upgrade && req.method === 'POST' && [LOGIN,SETUP].includes(pathOf(req))) delete headers['accept-encoding'];
+    }
+    return headers;
+  }
+  function publicRedirect(value, req) {
+    if (typeof value !== 'string') return value;
+    const target = upstreamAuthority(req);
+    if (target === req.headers.host) return value;
+    const url = new URL(value, 'http://' + target);
+    if (url.origin !== 'http://' + target || url.username || url.password) throw Error('unsafe redirect');
+    return 'http://' + req.headers.host + url.pathname + url.search + url.hash;
+  }
+  const probe = (req, cookie) => probeAuth({targetHost,targetPort,authority:upstreamAuthority(req),timeout,cookie});
   function valid(req) {
-    return allowed.has(req.headers.host) &&
+    return (allowed.has(req.headers.host) || (wildcardIPv4 && ipv4Authority(req.headers.host))) &&
       (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host) &&
       typeof req.url === 'string' && /^\/(?!\/)/.test(req.url) && !/[\\\x00-\x20]/.test(req.url);
   }
@@ -81,14 +117,14 @@ export function createGateway({ targetHost, targetPort, authority, trustedAuthor
     const isSetup = path === SETUP && req.method === 'POST';
     const isHealth = path === HEALTH && req.method === 'GET';
     if (!upgrade && (isLogin || isSetup || isHealth)) {
-      const state = await probe(req.headers.host);
+      const state = await probe(req);
       if (state === 'unavailable' || state === 'authenticated') return 503;
       if (isHealth) return 204;
       if (isSetup && state !== 'pending_setup') return 403;
       if (isLogin && req.method === 'POST' && state === 'pending_setup') return 403;
       return 200;
     }
-    const state = await probe(req.headers.host, req.headers.cookie);
+    const state = await probe(req, req.headers.cookie);
     if (state === 'authenticated') return 200;
     if (state === 'unavailable') return 503;
     if (!upgrade && req.method === 'GET' && path === '/') return 302;
@@ -101,9 +137,40 @@ export function createGateway({ targetHost, targetPort, authority, trustedAuthor
         if (status === 302) return answer(res,302,'请先登录',{location:LOGIN});
         return answer(res,status,status===204?'':'DSH 认证未就绪或访问未授权');
       }
-      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:headersFor(req.headers,req.headers.host),agent:false}, incoming => {
+      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:requestHeaders(req),agent:false}, incoming => {
         const responseHeaders = headersFor(incoming.headers,authority);
         delete responseHeaders.host;
+        const translated = upstreamAuthority(req) !== req.headers.host;
+        try {
+          if (translated && responseHeaders.location) responseHeaders.location = publicRedirect(responseHeaders.location,req);
+        } catch { incoming.resume(); return answer(res,502,'DSH 返回的跳转地址无效'); }
+        if (translated && req.method === 'POST' && [LOGIN,SETUP].includes(pathOf(req))) {
+          // 插件的 JSON redirect 携带核心启动凭据，仅将同源跳转转换回浏览器地址。
+          // 不记录响应，不处理其他 API 内容，不把凭据发送至第三方 origin。
+          const chunks = []; let size = 0;
+          incoming.on('error', () => { if (!res.headersSent) answer(res,502,'DSH 认证响应读取失败'); else res.destroy(); });
+          incoming.on('data', chunk => {
+            size += chunk.length;
+            if (size > 65536) { incoming.destroy(); if (!res.headersSent) answer(res,502,'DSH 认证响应超限'); }
+            else chunks.push(chunk);
+          });
+          incoming.on('end', () => {
+            if (res.headersSent || res.destroyed) return;
+            try {
+              if (responseHeaders['content-encoding'] && responseHeaders['content-encoding'] !== 'identity') throw Error('encoded auth response');
+              const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+              if (body.redirect !== undefined) body.redirect = publicRedirect(body.redirect,req);
+              const data = Buffer.from(JSON.stringify(body));
+              delete responseHeaders['content-encoding'];
+              delete responseHeaders.etag;
+              responseHeaders['content-length'] = data.length;
+              responseHeaders['cache-control'] = 'no-store';
+              res.writeHead(incoming.statusCode ?? 502,responseHeaders);
+              res.end(data);
+            } catch { answer(res,502,'DSH 认证响应无效'); }
+          });
+          return;
+        }
         res.writeHead(incoming.statusCode ?? 502,responseHeaders);
         incoming.pipe(res);
       });
@@ -122,7 +189,7 @@ export function createGateway({ targetHost, targetPort, authority, trustedAuthor
       const status = await decide(req,true);
       if (status !== 200) return reject(status);
       if (socket.destroyed) return;
-      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:headersFor(req.headers,req.headers.host,true),agent:false});
+      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:requestHeaders(req,true),agent:false});
       upstream.setTimeout(timeout, () => upstream.destroy());
       upstream.on('error', () => socket.destroy());
       upstream.on('response', incoming => { incoming.resume(); reject(incoming.statusCode || 502); });
@@ -145,6 +212,6 @@ export function createGateway({ targetHost, targetPort, authority, trustedAuthor
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const server = createGateway({targetHost:process.env.DSH_INTERNAL_IP,targetPort:3081,authority:process.env.DSH_PUBLIC_AUTHORITY,trustedAuthorities:(process.env.DSH_TRUSTED_AUTHORITIES || '').split(',').filter(Boolean)});
+  const server = createGateway({targetHost:process.env.DSH_INTERNAL_IP,targetPort:3081,authority:process.env.DSH_PUBLIC_AUTHORITY,trustedAuthorities:(process.env.DSH_TRUSTED_AUTHORITIES || '').split(',').filter(Boolean),wildcardIPv4:process.env.DSH_BIND_IP === '0.0.0.0'});
   server.listen(3080,'0.0.0.0');
 }

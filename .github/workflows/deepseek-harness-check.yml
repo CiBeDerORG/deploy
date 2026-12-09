@@ -92,6 +92,38 @@ jobs:
               assert status.get("enabled") is True and status.get("carrier") == "session", "认证会话无效"
           authenticate("http://127.0.0.1:3080", "/dsh-webui-auth/setup", {"username": "ciadmin", "password": password, "token": result["auth"]["setup_token"]})
           authenticate("http://" + host + ":3080", "/dsh-webui-auth/login", {"username": "ciadmin", "password": password})
+          # 模拟云厂商 NAT：公网 IPv4 不在宿主网卡上，HTTP 连接仍到本地映射端口。
+          import http.client
+          external = "203.0.113.42:3080"
+          def nat_request(method, path, data=None, cookie=None, origin=None, authority=external):
+              c = http.client.HTTPConnection("127.0.0.1", 3080, timeout=15)
+              headers = {"Host": authority}
+              if data is not None:
+                  data = json.dumps(data).encode()
+                  headers["Content-Type"] = "application/json"
+              if cookie: headers["Cookie"] = cookie
+              if origin: headers["Origin"] = origin
+              c.request(method, path, data, headers)
+              r = c.getresponse()
+              result = (r.status, r.getheaders(), r.read())
+              c.close()
+              return result
+          assert nat_request("GET", "/dsh-webui-auth/login")[0] == 200
+          assert nat_request("GET", "/api/protected")[0] == 401
+          assert nat_request("POST", "/dsh-webui-auth/login", {}, origin="http://evil.example")[0] == 400
+          assert nat_request("GET", "/dsh-webui-auth/login", authority="evil.example:3080")[0] == 400
+          code, headers, raw = nat_request("POST", "/dsh-webui-auth/login", {"username":"ciadmin", "password":password}, origin="http://" + external)
+          reply = json.loads(raw)
+          assert code == 200 and reply.get("ok") is True, "NAT login failed"
+          redirect = urllib.parse.urljoin("http://" + external + "/", reply["redirect"])
+          assert urllib.parse.urlsplit(redirect).netloc == external
+          cookies = "; ".join(v.split(";", 1)[0] for k,v in headers if k.lower() == "set-cookie")
+          assert cookies
+          code, _, raw = nat_request("GET", "/dsh-webui-auth/status", cookie=cookies)
+          assert code == 200 and json.loads(raw).get("carrier") == "session"
+          target = urllib.parse.urlsplit(redirect)
+          code, _, _ = nat_request("GET", target.path + ("?" + target.query if target.query else ""), cookie=cookies)
+          assert code in (200, 302, 303), "NAT core entry rejected"
           PY
       - name: 清理测试容器
         if: always()

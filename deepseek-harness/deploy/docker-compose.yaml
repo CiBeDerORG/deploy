@@ -18,6 +18,7 @@ services:
     environment:
       DSH_PUBLIC_AUTHORITY: "${DSH_PUBLIC_AUTHORITY:?请运行部署脚本}"
       DSH_TRUSTED_AUTHORITIES: "${DSH_TRUSTED_AUTHORITIES:-}"
+      DSH_BIND_IP: "${DSH_BIND_IP:-127.0.0.1}"
       DSH_HOME: /data
       HOME: /data/home
     volumes:
