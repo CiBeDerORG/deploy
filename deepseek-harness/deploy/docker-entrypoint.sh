@@ -20,7 +20,14 @@ if [[ "$installed" != "$DSH_AUTH_VERSION" ]]; then
   dsh plugin --profile web add "dsh-webui-auth@$DSH_AUTH_VERSION" >/dev/null 2>&1 || { echo '认证插件安装失败，请检查网络、版本与数据目录权限' >&2; exit 1; }
 fi
 cd /workspace
-dsh web --no-open --host "$DSH_INTERNAL_IP" --port 3081 --trusted-host "$DSH_PUBLIC_AUTHORITY" --public-url "http://$DSH_PUBLIC_AUTHORITY/" >/dev/null 2>&1 &
+# 多个实际访问 IP 均加入 DSH 原生 Host/Origin 信任栅栏，保留浏览器实际 authority。
+IFS=, read -r -a authorities <<< "${DSH_TRUSTED_AUTHORITIES:-$DSH_PUBLIC_AUTHORITY}"
+dsh_args=(web --no-open --host "$DSH_INTERNAL_IP" --port 3081 --public-url "http://$DSH_PUBLIC_AUTHORITY/")
+for authority in "${authorities[@]}"; do
+  [[ -n "$authority" ]] || { echo 'DSH 受信任访问地址无效' >&2; exit 1; }
+  dsh_args+=(--trusted-host "$authority")
+done
+dsh "${dsh_args[@]}" >/dev/null 2>&1 &
 dsh_pid=$!
 node /opt/dsh/auth-gateway.mjs &
 gateway_pid=$!

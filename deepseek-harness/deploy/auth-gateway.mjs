@@ -54,12 +54,23 @@ export function probeAuth({ targetHost, targetPort, authority, timeout = 3000, c
 
 // 使用非回环地址连接 DSH，避免触发插件的桌面端回环宿主豁免。
 // 网关只校验上游插件会话，不创建任何账号、密码或会话。
-export function createGateway({ targetHost, targetPort, authority, timeout = 3000 }) {
+export function createGateway({ targetHost, targetPort, authority, trustedAuthorities = [], timeout = 3000 }) {
   if (!isIPv4(targetHost) || targetHost.startsWith('127.') || targetHost === '0.0.0.0') throw new Error('DSH 内部地址必须为非回环 IPv4');
   if (!Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535 || !authority || /[\s/\\@]/.test(authority)) throw new Error('网关配置错误');
-  const probe = cookie => probeAuth({targetHost,targetPort,authority,timeout,cookie});
+  // 附加 authority 只接受部署脚本枚举的具体 IPv4，并约束访问端口。
+  const port = authority.includes(':') ? authority.split(':').at(-1) : '';
+  const allowed = new Set([authority]);
+  for (const candidate of trustedAuthorities) {
+    if (candidate === authority) continue;
+    const pieces = candidate.split(':');
+    if (!isIPv4(pieces[0]) || pieces[0] === '0.0.0.0' || pieces.length !== (port ? 2 : 1) || (port && pieces[1] !== port)) throw new Error('DSH 受信任地址配置错误');
+    allowed.add(candidate);
+  }
+  const probe = (host, cookie) => probeAuth({targetHost,targetPort,authority:host,timeout,cookie});
   function valid(req) {
-    return req.headers.host === authority && typeof req.url === 'string' && /^\/(?!\/)/.test(req.url) && !/[\\\x00-\x20]/.test(req.url);
+    return allowed.has(req.headers.host) &&
+      (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host) &&
+      typeof req.url === 'string' && /^\/(?!\/)/.test(req.url) && !/[\\\x00-\x20]/.test(req.url);
   }
   function pathOf(req) { return req.url.split('?')[0]; }
   async function decide(req, upgrade = false) {
@@ -70,14 +81,14 @@ export function createGateway({ targetHost, targetPort, authority, timeout = 300
     const isSetup = path === SETUP && req.method === 'POST';
     const isHealth = path === HEALTH && req.method === 'GET';
     if (!upgrade && (isLogin || isSetup || isHealth)) {
-      const state = await probe();
+      const state = await probe(req.headers.host);
       if (state === 'unavailable' || state === 'authenticated') return 503;
       if (isHealth) return 204;
       if (isSetup && state !== 'pending_setup') return 403;
       if (isLogin && req.method === 'POST' && state === 'pending_setup') return 403;
       return 200;
     }
-    const state = await probe(req.headers.cookie);
+    const state = await probe(req.headers.host, req.headers.cookie);
     if (state === 'authenticated') return 200;
     if (state === 'unavailable') return 503;
     if (!upgrade && req.method === 'GET' && path === '/') return 302;
@@ -90,7 +101,7 @@ export function createGateway({ targetHost, targetPort, authority, timeout = 300
         if (status === 302) return answer(res,302,'请先登录',{location:LOGIN});
         return answer(res,status,status===204?'':'DSH 认证未就绪或访问未授权');
       }
-      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:headersFor(req.headers,authority),agent:false}, incoming => {
+      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:headersFor(req.headers,req.headers.host),agent:false}, incoming => {
         const responseHeaders = headersFor(incoming.headers,authority);
         delete responseHeaders.host;
         res.writeHead(incoming.statusCode ?? 502,responseHeaders);
@@ -111,7 +122,7 @@ export function createGateway({ targetHost, targetPort, authority, timeout = 300
       const status = await decide(req,true);
       if (status !== 200) return reject(status);
       if (socket.destroyed) return;
-      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:headersFor(req.headers,authority,true),agent:false});
+      const upstream = http.request({hostname:targetHost,port:targetPort,method:req.method,path:req.url,headers:headersFor(req.headers,req.headers.host,true),agent:false});
       upstream.setTimeout(timeout, () => upstream.destroy());
       upstream.on('error', () => socket.destroy());
       upstream.on('response', incoming => { incoming.resume(); reject(incoming.statusCode || 502); });
@@ -134,6 +145,6 @@ export function createGateway({ targetHost, targetPort, authority, timeout = 300
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const server = createGateway({targetHost:process.env.DSH_INTERNAL_IP,targetPort:3081,authority:process.env.DSH_PUBLIC_AUTHORITY});
+  const server = createGateway({targetHost:process.env.DSH_INTERNAL_IP,targetPort:3081,authority:process.env.DSH_PUBLIC_AUTHORITY,trustedAuthorities:(process.env.DSH_TRUSTED_AUTHORITIES || '').split(',').filter(Boolean)});
   server.listen(3080,'0.0.0.0');
 }

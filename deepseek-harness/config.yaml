@@ -4,7 +4,7 @@ fields:
   type: ipv4
   required: true
   default: 127.0.0.1
-  description: 宿主机监听 IPv4（第一期仅支持具体 IP）
+  description: 宿主机监听 IPv4；0.0.0.0 监听所有网卡，127.0.0.1 仅本机
   custom_input: true
   editable: true
 - key: DSH_PORT

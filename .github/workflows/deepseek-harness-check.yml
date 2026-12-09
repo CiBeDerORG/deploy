@@ -38,6 +38,8 @@ jobs:
         run: bash deepseek-harness/tests/versions.sh
       - name: 安装失败阶段诊断回归
         run: bash deepseek-harness/tests/install-diagnostics.sh
+      - name: IPv4 绑定及访问地址回归
+        run: bash deepseek-harness/tests/bind-address.sh
       - name: 工作目录权限回归
         run: sudo bash deepseek-harness/tests/permissions.sh
       - name: 真实 Docker 候选安装与健康检查
@@ -55,7 +57,7 @@ jobs:
           work="$RUNNER_TEMP/dsh-private-project"
           sudo install -d -m 0700 "$work" "$root/deepseek-harness/config"
           sudo touch "$work/existing-file"
-          printf 'DSH_WORK_DIR="%s"\n' "$work" | sudo tee "$root/deepseek-harness/config/.env" >/dev/null
+          printf 'DSH_BIND_IP="0.0.0.0"\nDSH_WORK_DIR="%s"\n' "$work" | sudo tee "$root/deepseek-harness/config/.env" >/dev/null
           sudo chmod 0600 "$root/deepseek-harness/config/.env"
           sudo env SOFTWARE_ROOT="$root" bash deploy.sh deepseek-harness install
           test "$(sudo stat -c '%u:%g' "$work")" = 0:0
@@ -65,6 +67,32 @@ jobs:
           docker exec deepseek-harness bash -c 'touch /workspace/.ci-write-check && rm /workspace/.ci-write-check'
           sudo bash "$root/deepseek-harness/deploy/get-install-result.sh" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["auth"]["state"]=="pending_setup" and r["auth"]["setup_token"]'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/api/protected)" = 401
+          test "$(docker inspect -f '{{(index (index .NetworkSettings.Ports "3080/tcp") 0).HostIp}}' deepseek-harness)" = 0.0.0.0
+          host_ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if($i=="src") {print $(i+1); exit}}')"
+          test -n "$host_ip"
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "http://$host_ip:3080/dsh-webui-auth/login")" = 200
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "http://$host_ip:3080/api/protected")" = 401
+          sudo bash "$root/deepseek-harness/deploy/get-install-result.sh" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["access_url"] == "http://" + sys.argv[1] + ":3080/"' "$host_ip"
+          # 在隔离 CI 中使用真实插件初始化与登录，验证不同访问 IP 的会话及同源跳转。
+          python3 - "$host_ip" "$root" <<'PY'
+          import http.cookiejar, json, subprocess, sys, urllib.parse, urllib.request
+          host, root = sys.argv[1:]
+          result = json.loads(subprocess.check_output(["sudo", "bash", root + "/deepseek-harness/deploy/get-install-result.sh"]))
+          password = "Ci-Dsh-Only-2026!"
+          def authenticate(base, route, body):
+              client = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+              req = urllib.request.Request(base + route, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "Origin": base})
+              with client.open(req, timeout=15) as response:
+                  reply = json.load(response)
+              assert reply.get("ok") is True, "认证失败"
+              redirect = urllib.parse.urljoin(base + "/", reply["redirect"])
+              assert urllib.parse.urlsplit(redirect).netloc == urllib.parse.urlsplit(base).netloc, "登录跳转跨源"
+              with client.open(base + "/dsh-webui-auth/status", timeout=15) as response:
+                  status = json.load(response)
+              assert status.get("enabled") is True and status.get("carrier") == "session", "认证会话无效"
+          authenticate("http://127.0.0.1:3080", "/dsh-webui-auth/setup", {"username": "ciadmin", "password": password, "token": result["auth"]["setup_token"]})
+          authenticate("http://" + host + ":3080", "/dsh-webui-auth/login", {"username": "ciadmin", "password": password})
+          PY
       - name: 清理测试容器
         if: always()
         run: docker rm -f deepseek-harness >/dev/null 2>&1 || true

@@ -16,11 +16,51 @@ check_owner() {
 valid_ip() {
   local a b c d extra item
   IFS=. read -r a b c d extra <<< "$1"
-  [[ -z "${extra:-}" && "$1" == "$a.$b.$c.$d" && "$1" != 0.0.0.0 ]] || return 1
+  [[ -z "${extra:-}" && "$1" == "$a.$b.$c.$d" ]] || return 1
   for item in "$a" "$b" "$c" "$d"; do
     [[ "$item" =~ ^(0|[1-9][0-9]{0,2})$ ]] && ((10#$item <= 255)) || return 1
   done
 }
+# Docker 可绑定所有网卡；DSH 核心仍须信任具体的浏览器访问 authority。
+# IPv4 地址仅来自宿主网络接口，不接受任意 Host 或 DNS 名称。
+host_ipv4_addresses() {
+  if deploy_is_macos; then
+    /sbin/ifconfig | awk '$1 == "inet" {print $2}'
+  else
+    command -v ip >/dev/null || fail '需要 iproute2 读取宿主 IPv4 地址'
+    ip -o -4 addr show | awk '{split($4,a,"/"); print a[1]}'
+  fi
+}
+format_authority() {
+  if [[ "$DSH_PORT" == 80 ]]; then printf '%s' "$1"; else printf '%s:%s' "$1" "$DSH_PORT"; fi
+}
+prepare_access_authorities() {
+  local addresses address primary='' first='' entry seen='|' authorities='' preferred=''
+  if [[ "$DSH_BIND_IP" != 0.0.0.0 ]]; then
+    export DSH_PUBLIC_AUTHORITY="$(format_authority "$DSH_BIND_IP")"
+    export DSH_TRUSTED_AUTHORITIES="$DSH_PUBLIC_AUTHORITY"
+    return 0
+  fi
+  addresses="$(host_ipv4_addresses)" || fail '无法读取宿主机 IPv4 地址'
+  if ! deploy_is_macos; then
+    preferred="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") {print $(i+1); exit}}')" || preferred=''
+  fi
+  # 回环供本机管理、健康检查使用；优先返回默认路由的真实源 IP。
+  while IFS= read -r address; do
+    valid_ip "$address" && [[ "$address" != 0.0.0.0 ]] || continue
+    [[ "$seen" != *"|$address|"* ]] || continue
+    seen="$seen$address|"
+    entry="$(format_authority "$address")"
+    authorities="${authorities:+$authorities,}$entry"
+    if [[ "$address" != 127.* ]]; then
+      [[ -n "$first" ]] || first="$entry"
+      [[ "$address" != "$preferred" ]] || primary="$entry"
+    fi
+  done <<< "127.0.0.1"$'\n'"$addresses"
+  export DSH_PUBLIC_AUTHORITY="${primary:-${first:-$(format_authority 127.0.0.1)}}"
+  export DSH_TRUSTED_AUTHORITIES="$authorities"
+}
+
 # 应用包内的版本快照由中央 lib/versions.env 生成。
 # 不依赖宿主已有的共享版本读取器，且绝不执行版本文件中的内容。
 load_dsh_versions() {
@@ -54,13 +94,12 @@ prepare_runtime() {
   deploy_load_app_config "$SOFTWARE_ROOT" deepseek-harness || exit 1
   load_dsh_versions
   command -v docker >/dev/null && docker compose version >/dev/null || fail '需要 Docker 和 Compose v2'
-  valid_ip "${DSH_BIND_IP:-}" || fail 'DSH_BIND_IP 必须为具体 IPv4 地址'
+  valid_ip "${DSH_BIND_IP:-}" || fail 'DSH_BIND_IP 必须为有效 IPv4 地址（支持 0.0.0.0）'
   [[ "${DSH_PORT:-}" =~ ^[1-9][0-9]{0,4}$ ]] && (( DSH_PORT <= 65535 )) || fail 'DSH_PORT 无效'
   # 旧配置可能保留已废弃字段，绝不直接信任它们作为运行身份。
   # 卸载只需要解析 Compose 配置；安装阶段另行计算实际运行身份。
   export DSH_RUN_UID=1000 DSH_RUN_GID=1000
-  export DSH_PUBLIC_AUTHORITY="$DSH_BIND_IP:$DSH_PORT"
-  [[ "$DSH_PORT" != 80 ]] || DSH_PUBLIC_AUTHORITY="$DSH_BIND_IP"
+  prepare_access_authorities
   export DSH_EFFECTIVE_WORK_DIR="${DSH_WORK_DIR:-$BASE_DIR/workspace}"
   [[ "$DSH_EFFECTIVE_WORK_DIR" = /* && "$DSH_EFFECTIVE_WORK_DIR" != / && "$DSH_EFFECTIVE_WORK_DIR" != *$'\n'* ]] || fail '工作目录必须是绝对路径且不能为根目录'
 }

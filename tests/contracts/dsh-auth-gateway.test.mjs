@@ -8,7 +8,7 @@ import { createGateway } from '../../deepseek-harness/deploy/auth-gateway.mjs';
 const ip = Object.values(networkInterfaces()).flat().find(x=>x.family==='IPv4'&&!x.internal)?.address;
 const host = 'dsh.example:3080';
 const login = '/dsh-webui-auth/login', setup = '/dsh-webui-auth/setup';
-async function fixture(t) {
+async function fixture(t, trustedAuthorities = []) {
   const f = {state:'pending', calls:[]};
   const upstream = http.createServer((req,res)=>{
     f.calls.push({url:req.url,headers:req.headers});
@@ -22,15 +22,15 @@ async function fixture(t) {
   });
   upstream.on('upgrade',(req,socket)=>{f.calls.push({url:req.url,headers:req.headers});socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');});
   upstream.listen(0,ip);await once(upstream,'listening');
-  const gateway = createGateway({targetHost:ip,targetPort:upstream.address().port,authority:host});
+  const gateway = createGateway({targetHost:ip,targetPort:upstream.address().port,authority:host,trustedAuthorities});
   gateway.listen(0,'127.0.0.1');await once(gateway,'listening');
   t.after(()=>{gateway.closeAllConnections();upstream.closeAllConnections();gateway.close();upstream.close();});
   const port=gateway.address().port;
   f.request=(path,method='GET',headers={})=>new Promise((resolve,reject)=>{
     const r=http.request({hostname:'127.0.0.1',port,path,method,headers:{host,...headers},agent:false},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});r.on('error',reject);r.end();
   });
-  f.ws=(headers={})=>new Promise((resolve,reject)=>{
-    const s=net.connect(port,'127.0.0.1',()=>{s.write(`GET /api/remote.mux HTTP/1.1\r\nHost: ${host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n${Object.entries(headers).map(([k,v])=>`${k}: ${v}\r\n`).join('')}\r\n`);});
+  f.ws=(headers={}, requestHost=host)=>new Promise((resolve,reject)=>{
+    const s=net.connect(port,'127.0.0.1',()=>{s.write(`GET /api/remote.mux HTTP/1.1\r\nHost: ${requestHost}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n${Object.entries(headers).map(([k,v])=>`${k}: ${v}\r\n`).join('')}\r\n`);});
     s.setTimeout(5000,()=>{s.destroy();reject(Error('timeout'));});s.on('error',reject);s.once('data',d=>{s.destroy();resolve(Number(d.toString().split(' ')[1]));});
   });return f;
 }
