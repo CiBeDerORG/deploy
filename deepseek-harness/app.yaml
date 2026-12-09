@@ -3,7 +3,7 @@ id: deepseek-harness
 name: DeepSeek Harness
 summary: DeepSeek Harness Docker Web 编程服务，使用 dsh-webui-auth 认证
 category: developer
-enabled: false
+enabled: true
 runtime:
   kind: docker_compose
   compose_project: deepseek-harness

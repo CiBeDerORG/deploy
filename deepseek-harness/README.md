@@ -1,6 +1,6 @@
-# DeepSeek Harness Docker（开发候选，暂未发布）
+# DeepSeek Harness Docker
 
-应用清单保持 enabled: false，禁止正式商店安装，等待真实 Docker 和三仓库联调。仓库版本清单固定 DSH 0.2.2-rc.1 和 dsh-webui-auth 0.3.7 候选组合。
+应用清单已启用，可通过 EasyNetTopo 应用商店安装；用户真机验收和 DSH 三仓库专项联调尚未完成。仓库版本清单固定 DSH 0.2.2-rc.1 和 dsh-webui-auth 0.3.7 候选组合。
 
 ## 1. 配置
 
@@ -8,19 +8,19 @@ Linux 默认软件根目录 /opt/software，fnOS 默认 /vol3/1000/software。�
 
 ## 2. 环境
 
-Docker Engine、Compose v2（支持 up --wait）、可访问 npm 和基础镜像仓库。amd64/arm64 和 macOS 均需真实环境验证；本分支 Linux/fnOS CLI 为候选入口，macOS CLI 尚未适配、Windows 不支持。仅发布 Web 网关端口，内部 DSH 端口 3081 不发布。不要加入不可信共享 Docker 网络，不建议暴露公网；当前为 HTTP 直连，HTTPS 接入须单独验收。
+Docker Engine、Compose v2（支持 up --wait）、可访问 npm 和基础镜像仓库。amd64/arm64 和 macOS 均需真实环境验证；Linux/fnOS CLI 为候选入口，macOS CLI 尚未适配、Windows 不支持。仅发布 Web 网关端口，内部 DSH 端口 3081 不发布。不要加入不可信共享 Docker 网络，不建议暴露公网；当前为 HTTP 直连，HTTPS 接入须单独验收。
 
 ## 3. 初始化凭据
 
 dsh-webui-auth 在未初始化时自动生成 Setup Token，用户在插件登录页面创建账号。初始化完成后不再返回令牌；未初始化时重启可能换新令牌。仅通过受控结果查询脚本读取当前凭据，不写入安装日志或任务历史。上游日志可能含凭据，当前不保存、不转发；因此上游故障诊断细节受限。
 
-具有主机管理权限的操作者可私下执行 <SOFTWARE_ROOT>/deepseek-harness/deploy/get-install-result.sh；其 stdout 是敏感 JSON，禁止共享和记录到 CI 日志。EasyHostAgent 和 EasyNetTopo 同名功能分支已提交候选接口和弹窗，尚未真实联调。
+具有主机管理权限的操作者可私下执行 <SOFTWARE_ROOT>/deepseek-harness/deploy/get-install-result.sh；其 stdout 是敏感 JSON，禁止共享和记录到 CI 日志。EasyHostAgent 和 EasyNetTopo main 分支已合并初始化查询接口和弹窗，尚未真实联调。
 
 上游认证说明：https://github.com/Yuuz12/dsh-webui-auth/blob/main/README.md
 
 ## 4. 安装（仅开发验收）
 
-在完整 deploy 功能分支执行 sudo bash deploy.sh env，再执行 sudo bash deploy.sh deepseek-harness sync，按需编辑 .env，最后 sudo bash deploy.sh deepseek-harness install。检查容器健康并访问配置的 IP 和端口。镜像、插件兼容性、真实登录和跨仓库流程尚待验证。
+在完整 deploy main 分支执行 sudo bash deploy.sh env，再执行 sudo bash deploy.sh deepseek-harness sync，按需编辑 .env，最后 sudo bash deploy.sh deepseek-harness install。检查容器健康并访问配置的 IP 和端口。镜像、插件兼容性、真实登录和跨仓库流程尚待验证。
 
 ## 5. 卸载
 
