@@ -24,6 +24,9 @@ package:
   - source: deepseek-harness/deploy/docker-compose.yaml
     destination: deepseek-harness/deploy/docker-compose.yaml
     mode: '0644'
+  - source: deepseek-harness/deploy/versions.env
+    destination: deepseek-harness/deploy/versions.env
+    mode: '0644'
   - source: deepseek-harness/deploy/Dockerfile
     destination: deepseek-harness/deploy/Dockerfile
     mode: '0644'
@@ -65,12 +68,6 @@ package:
     mode: '0644'
   - source: deepseek-harness/secrets.yaml
     destination: deepseek-harness/secrets.yaml
-    mode: '0644'
-  - source: lib/versions.env
-    destination: deploy/lib/versions.env
-    mode: '0644'
-  - source: lib/versions.sh
-    destination: deploy/lib/versions.sh
     mode: '0644'
   - source: lib/platform.sh
     destination: deploy/lib/platform.sh
