@@ -173,6 +173,15 @@ if [[ -z "$staging" ]]; then
         fi
         agent_fail "Agent 服务启动失败；运行 journalctl -u easyhostagent -n 100 查看原因"
     fi
+    # 只在成功启动后原子记录更新时间；回滚、失败和 --no-start 不写入。
+    [[ -d "$EASYHOSTAGENT_DATA_DIR" && ! -L "$EASYHOSTAGENT_DATA_DIR" && -O "$EASYHOSTAGENT_DATA_DIR" ]] || agent_fail "Agent 数据目录不可信，无法记录更新时间"
+    updated_marker="$EASYHOSTAGENT_DATA_DIR/native-updated-at"
+    [[ ! -L "$updated_marker" && ( ! -e "$updated_marker" || -f "$updated_marker" ) ]] || agent_fail "Agent 更新时间文件类型不安全"
+    updated_tmp="$(mktemp "$EASYHOSTAGENT_DATA_DIR/.native-updated-at.XXXXXXXX")" || agent_fail "无法创建 Agent 更新时间记录"
+    if ! (umask 077; date -u '+%Y-%m-%dT%H:%M:%SZ' > "$updated_tmp" && chmod 0600 "$updated_tmp" && mv -f -- "$updated_tmp" "$updated_marker"); then
+        rm -f -- "$updated_tmp"
+        agent_fail "无法记录 Agent 成功更新时间"
+    fi
 fi
 echo "EasyHostAgent 已部署，传输：$EASYHOSTAGENT_TRANSPORT，监听：$EASYHOSTAGENT_LISTEN_ADDRESS"
 echo "原生配置：$native_config；配对身份与已安装应用记录保留（无需逐应用授权）"

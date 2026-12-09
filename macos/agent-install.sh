@@ -527,6 +527,15 @@ fi
 stage="完成"
 run_logged "最终 launchctl 服务状态" launchctl print "$launch_label" ||
     fail "健康检查通过但 launchd 服务状态无法读取"
+# 只在成功启动后原子记录更新时间；回滚、失败和 --no-start 不写入。
+[[ -d "$data_dir" && ! -L "$data_dir" && -O "$data_dir" ]] || fail "Agent 数据目录不可信，无法记录更新时间"
+updated_marker="$data_dir/native-updated-at"
+[[ ! -L "$updated_marker" && ( ! -e "$updated_marker" || -f "$updated_marker" ) ]] || fail "Agent 更新时间文件类型不安全"
+updated_tmp="$(mktemp "$data_dir/.native-updated-at.XXXXXXXX")" || fail "无法创建 Agent 更新时间记录"
+if ! (umask 077; date -u '+%Y-%m-%dT%H:%M:%SZ' > "$updated_tmp" && chmod 0600 "$updated_tmp" && mv -f -- "$updated_tmp" "$updated_marker"); then
+    rm -f -- "$updated_tmp"
+    fail "无法记录 Agent 成功更新时间"
+fi
 log "EasyHostAgent macOS 启动成功：transport=$transport listen=$listen health=$health_url"
 echo "EasyHostAgent macOS 已安装并通过健康检查：$health_url"
 echo "生命周期日志：$log_file"
