@@ -3,7 +3,7 @@
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd -- "$HERE/.." && pwd)"
 SOFTWARE_ROOT="$(cd -- "$BASE_DIR/.." && pwd)"
-fail() { printf '%s\n' "$*" >&2; exit 1; }
+fail() { printf 'DSH 错误：%s\n' "$*" >&2; exit 1; }
 check_owner() {
   local work project config
   if docker container inspect deepseek-harness >/dev/null 2>&1; then

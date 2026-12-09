@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
-mkdir -p "$HOME"
+mkdir -p "$HOME" || { echo 'DSH 数据目录初始化失败' >&2; exit 1; }
 export DSH_INTERNAL_IP
 DSH_INTERNAL_IP="$(node -e 'console.log(Object.values(require("os").networkInterfaces()).flat().find(x=>x.family==="IPv4"&&!x.internal)?.address||"")')"
 [[ -n "$DSH_INTERNAL_IP" && -n "${DSH_PUBLIC_AUTHORITY:-}" ]] || { echo 'DSH 网络配置无效' >&2; exit 1; }
@@ -25,5 +25,6 @@ dsh_pid=$!
 node /opt/dsh/auth-gateway.mjs &
 gateway_pid=$!
 # 任一进程退出均停止容器；Compose 负责重启。
-wait -n "$dsh_pid" "$gateway_pid" || exit 1
+wait -n "$dsh_pid" "$gateway_pid" || true
+echo 'DSH 服务进程异常退出' >&2
 exit 1

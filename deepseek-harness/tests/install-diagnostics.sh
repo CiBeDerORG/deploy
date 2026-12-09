@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+cp "$repo/deepseek-harness/deploy/install.sh" "$tmp/install.sh"
+cat > "$tmp/common.sh" <<'STUB'
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DSH_PUBLIC_AUTHORITY=127.0.0.1:3080
+fail() { printf 'DSH 错误：%s\n' "$*" >&2; exit 1; }
+check() { [[ "$FAIL_STAGE" != "$1" ]]; }
+prepare_runtime() { check runtime; }
+check_owner() { check owner; }
+prepare_directories() { check dirs; }
+verify_directory_permissions() { check permissions; }
+compose() { check "$1"; }
+docker() { return 1; }
+STUB
+cat > "$tmp/get-install-result.sh" <<'STUB'
+#!/usr/bin/env bash
+[[ "$FAIL_STAGE" != result ]] || exit 1
+printf 'secret-value-must-not-appear\n'
+STUB
+for item in 'runtime:加载运行配置' 'owner:核验现有容器' 'dirs:准备工作目录' 'config:校验 Docker Compose' 'build:构建 Docker 镜像' 'permissions:检查容器数据' 'up:启动容器' 'result:读取认证初始化结果'; do
+  if output="$(FAIL_STAGE="${item%%:*}" bash "$tmp/install.sh" 2>&1)"; then
+    echo '错误：失败脚本被当作成功' >&2; exit 1
+  fi
+  [[ "$output" == *"DSH 安装失败：${item#*:}"* ]] || { printf '%s\n' "$output" >&2; exit 1; }
+  [[ "$output" != *secret-value-must-not-appear* ]]
+done
+output="$(FAIL_STAGE=none bash "$tmp/install.sh" 2>&1)"
+[[ "$output" != *'DSH 安装失败'* && "$output" != *secret-value-must-not-appear* ]]
+echo '安装阶段安全诊断回归通过'

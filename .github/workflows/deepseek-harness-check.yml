@@ -36,6 +36,8 @@ jobs:
           for file in deepseek-harness/deploy/*.sh; do bash -n "$file"; done
       - name: 应用版本快照与旧共享版本库兼容回归
         run: bash deepseek-harness/tests/versions.sh
+      - name: 安装失败阶段诊断回归
+        run: bash deepseek-harness/tests/install-diagnostics.sh
       - name: 工作目录权限回归
         run: sudo bash deepseek-harness/tests/permissions.sh
       - name: 真实 Docker 候选安装与健康检查
