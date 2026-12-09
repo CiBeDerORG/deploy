@@ -34,6 +34,8 @@ jobs:
       - name: Shell 语法
         run: |
           for file in deepseek-harness/deploy/*.sh; do bash -n "$file"; done
+      - name: 工作目录权限回归
+        run: sudo bash deepseek-harness/tests/permissions.sh
       - name: 真实 Docker 候选安装与健康检查
         shell: bash
         run: |
@@ -41,7 +43,22 @@ jobs:
           root="$RUNNER_TEMP/dsh-software"
           sudo env SOFTWARE_ROOT="$root" bash deploy.sh env
           sudo env SOFTWARE_ROOT="$root" bash deploy.sh deepseek-harness sync
+          # 真实验证 root 私有工作目录：只增加容器用户 ACL，不修改已有所有者或文件。
+          if ! command -v setfacl >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y acl
+          fi
+          work="$RUNNER_TEMP/dsh-private-project"
+          sudo install -d -m 0700 "$work" "$root/deepseek-harness/config"
+          sudo touch "$work/existing-file"
+          printf 'DSH_WORK_DIR="%s"\n' "$work" | sudo tee "$root/deepseek-harness/config/.env" >/dev/null
+          sudo chmod 0600 "$root/deepseek-harness/config/.env"
           sudo env SOFTWARE_ROOT="$root" bash deploy.sh deepseek-harness install
+          test "$(sudo stat -c '%u:%g' "$work")" = 0:0
+          test "$(sudo stat -c '%u:%g' "$work/existing-file")" = 0:0
+          sudo getfacl -ncp "$work" | grep -Fx 'user:1000:rwx'
+          test "$(docker inspect -f '{{.Config.User}}' deepseek-harness)" = 1000:1000
+          docker exec deepseek-harness bash -c 'touch /workspace/.ci-write-check && rm /workspace/.ci-write-check'
           sudo bash "$root/deepseek-harness/deploy/get-install-result.sh" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["auth"]["state"]=="pending_setup" and r["auth"]["setup_token"]'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/api/protected)" = 401
       - name: 清理测试容器

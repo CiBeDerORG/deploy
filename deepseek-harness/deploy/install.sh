@@ -3,18 +3,10 @@ set -Eeuo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 prepare_runtime
 check_owner
-# 仅初始化本应用自有目录，不递归修改用户指定的项目目录或旧认证数据。
-for dir in "$BASE_DIR/data" "$BASE_DIR/workspace"; do
-  [[ ! -L "$dir" ]] || fail '应用数据目录不能是符号链接'
-  if [[ ! -e "$dir" ]]; then
-    mkdir -m 0700 -- "$dir"
-    if ! deploy_is_macos; then chown "$DSH_RUN_UID:$DSH_RUN_GID" "$dir"; fi
-  fi
-  [[ -d "$dir" ]] || fail '应用数据目录类型错误'
-done
-validate_work_dir
+prepare_directories
 compose config --quiet
 compose build --pull deepseek-harness
+verify_directory_permissions
 # 失败时关闭对外入口，保留数据与容器诊断信息；不输出上游含令牌日志。
 if ! compose up -d --no-build --wait --wait-timeout 240 deepseek-harness; then
   compose stop deepseek-harness || true

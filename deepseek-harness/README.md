@@ -4,7 +4,7 @@
 
 ## 1. 配置
 
-Linux 默认软件根目录 /opt/software，fnOS 默认 /vol3/1000/software。运行配置位于 <SOFTWARE_ROOT>/deepseek-harness/config/.env，默认回环 IPv4 127.0.0.1、端口 3080，工作目录留空时使用应用内 workspace，运行 UID/GID 均为 1000。自定义工作目录须预先存在且允许指定非 root UID/GID 读写，不递归修改用户目录权限。绑定必须是具体 IPv4，不支持 0.0.0.0。secrets 不需用户输入。
+Linux 默认软件根目录 /opt/software，fnOS 默认 /vol3/1000/software。运行配置位于 <SOFTWARE_ROOT>/deepseek-harness/config/.env，默认回环 IPv4 127.0.0.1、端口 3080，工作目录留空时使用应用内 workspace，不存在时自动创建。安装程序自动选择非 root 运行身份：优先保留已有容器或认证数据目录的身份，首次 Linux/fnOS 安装优先使用已有工作目录的非 root 所有者，否则使用 1000:1000；macOS 使用登录用户。UID/GID 无需填写，旧配置字段不再生效。启动前在实际容器内验证数据及工作目录的读写；Linux/fnOS 必要时仅对所选工作目录本身增加所有者权限或用户 ACL（需 setfacl 和支持 ACL 的文件系统）。不会递归修改已有项目文件或认证数据；已有子目录及文件权限仍须允许该用户访问。macOS 还需 Docker Desktop 文件共享允许访问。绑定必须是具体 IPv4，不支持 0.0.0.0。secrets 不需用户输入。
 
 ## 2. 环境
 

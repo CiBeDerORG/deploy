@@ -8,6 +8,8 @@ services:
         DSH_BASE_IMAGE: "${DSH_BASE_IMAGE:?请加载仓库版本配置}"
         DSH_VERSION: "${DSH_VERSION:?请加载仓库版本配置}"
         DSH_AUTH_VERSION: "${DSH_AUTH_VERSION:?请加载仓库版本配置}"
+        DSH_RUN_UID: "${DSH_RUN_UID:-1000}"
+        DSH_RUN_GID: "${DSH_RUN_GID:-1000}"
     container_name: deepseek-harness
     restart: unless-stopped
     user: "${DSH_RUN_UID:-1000}:${DSH_RUN_GID:-1000}"
