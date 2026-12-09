@@ -1,0 +1,41 @@
+fields:
+- key: DSH_BIND_IP
+  label: 绑定 IP 地址
+  type: ipv4
+  required: true
+  default: 127.0.0.1
+  description: 宿主机监听 IPv4（第一期仅支持具体 IP）
+  custom_input: true
+  editable: true
+- key: DSH_PORT
+  label: 访问端口
+  type: port
+  required: true
+  default: 3080
+  description: DeepSeek Harness Web 访问端口
+  custom_input: true
+  editable: true
+- key: DSH_WORK_DIR
+  label: 宿主机工作目录
+  type: string
+  required: false
+  default: ''
+  description: 绝对路径，留空使用应用内置 workspace 目录；自定义目录必须预先存在
+  custom_input: true
+  editable: true
+- key: DSH_RUN_UID
+  label: 容器运行 UID
+  type: number
+  required: true
+  default: 1000
+  description: 非 root 用户 ID，需要有工作目录读写权限
+  custom_input: true
+  editable: true
+- key: DSH_RUN_GID
+  label: 容器运行 GID
+  type: number
+  required: true
+  default: 1000
+  description: 容器用户组 ID，需要有工作目录读写权限
+  custom_input: true
+  editable: true

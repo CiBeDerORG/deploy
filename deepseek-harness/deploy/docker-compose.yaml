@@ -1,0 +1,40 @@
+name: deepseek-harness
+services:
+  deepseek-harness:
+    image: "${DSH_LOCAL_IMAGE:?请加载仓库版本配置}"
+    build:
+      context: .
+      args:
+        DSH_BASE_IMAGE: "${DSH_BASE_IMAGE:?请加载仓库版本配置}"
+        DSH_VERSION: "${DSH_VERSION:?请加载仓库版本配置}"
+        DSH_AUTH_VERSION: "${DSH_AUTH_VERSION:?请加载仓库版本配置}"
+    container_name: deepseek-harness
+    restart: unless-stopped
+    user: "${DSH_RUN_UID:-1000}:${DSH_RUN_GID:-1000}"
+    ports:
+      - "${DSH_BIND_IP:-127.0.0.1}:${DSH_PORT:-3080}:3080"
+    environment:
+      DSH_PUBLIC_AUTHORITY: "${DSH_PUBLIC_AUTHORITY:?请运行部署脚本}"
+      DSH_HOME: /data
+      HOME: /data/home
+    volumes:
+      - type: bind
+        source: "${DSH_EFFECTIVE_WORK_DIR:?请运行部署脚本}"
+        target: /workspace
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../data
+        target: /data
+        bind:
+          create_host_path: false
+    working_dir: /workspace
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, node, -e, 'const h=require("node:http"); const r=h.get({host:"127.0.0.1",port:3080,path:"/__easy_dsh_health",headers:{host:process.env.DSH_PUBLIC_AUTHORITY}},s=>{s.resume();process.exit(s.statusCode===204?0:1)});r.setTimeout(5000,()=>r.destroy());r.on("error",()=>process.exit(1));']
+      interval: 5s
+      timeout: 6s
+      retries: 12
+      start_period: 120s

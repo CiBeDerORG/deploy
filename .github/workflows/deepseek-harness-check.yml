@@ -1,0 +1,49 @@
+name: DeepSeek Harness Docker 候选验证
+
+on:
+  push:
+    paths:
+      - "deepseek-harness/**"
+      - "tests/contracts/dsh-*.test.mjs"
+      - "lib/versions.env"
+      - "lib/versions.sh"
+      - ".github/workflows/deepseek-harness-check.yml"
+  pull_request:
+    paths:
+      - "deepseek-harness/**"
+      - "tests/contracts/dsh-*.test.mjs"
+      - "lib/versions.env"
+      - "lib/versions.sh"
+      - ".github/workflows/deepseek-harness-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: 认证与令牌契约测试
+        run: node --test tests/contracts/dsh-*.test.mjs
+      - name: Shell 语法
+        run: |
+          for file in deepseek-harness/deploy/*.sh; do bash -n "$file"; done
+      - name: 真实 Docker 候选安装与健康检查
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/dsh-software"
+          sudo env SOFTWARE_ROOT="$root" bash deploy.sh env
+          sudo env SOFTWARE_ROOT="$root" bash deploy.sh deepseek-harness sync
+          sudo env SOFTWARE_ROOT="$root" bash deploy.sh deepseek-harness install
+          sudo bash "$root/deepseek-harness/deploy/get-install-result.sh" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["auth"]["state"]=="pending_setup" and r["auth"]["setup_token"]'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/api/protected)" = 401
+      - name: 清理测试容器
+        if: always()
+        run: docker rm -f deepseek-harness >/dev/null 2>&1 || true
