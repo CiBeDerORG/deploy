@@ -44,6 +44,7 @@
               "number",
               "boolean",
               "port",
+              "port_ranges",
               "ipv4",
               "secret"
             ]
@@ -168,6 +169,7 @@
                 "type": {
                   "enum": [
                     "string",
+                    "port_ranges",
                     "ipv4",
                     "secret"
                   ]

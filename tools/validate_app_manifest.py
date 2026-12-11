@@ -150,6 +150,24 @@ def validate_field_presentation(fields: list[dict]) -> None:
                 f"Conditional value is not declared by selector options: {key}")
 
 
+def validate_port_ranges(value: str) -> None:
+    """校验 v2 单行端口范围配置，与控制端及 Agent 保持一致。"""
+    if not value:
+        return
+    require(len(value) <= 1200, "端口范围配置过长")
+    ports = set()
+    for token in value.split(","):
+        require(re.fullmatch(r"[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?", token) is not None,
+                "端口范围格式无效")
+        first, sep, last = token.partition("-")
+        start, end = int(first), int(last) if sep else int(first)
+        require(start <= end <= 65535 and len(ports) + end - start + 1 <= 100,
+                "端口范围倒置、越界或数量超过 100")
+        current = set(range(start, end + 1))
+        require(not ports.intersection(current), "端口范围重复")
+        ports.update(current)
+
+
 def resolve_config(data: dict, root: Path) -> list[dict]:
     """将应用内定义归一化；存储目标由文件决定，避免重复维护。"""
     if data.get("schema_version") != 2:
@@ -168,6 +186,8 @@ def resolve_config(data: dict, root: Path) -> list[dict]:
             require(not field["required"] or (field["custom_input"] and field.get("editable", True))
                     or field["default"] not in (None, "") or field.get("generated_by_script"),
                     "必填且不可输入的字段必须有默认值或生成机制")
+            if field["type"] == "port_ranges":
+                validate_port_ranges(field["default"])
             fields.append({**field, "target": target})
     require(len(fields) <= 120 and len({f["key"] for f in fields}) == len(fields), "配置字段重复或超过数量限制")
     validate_field_presentation(fields)

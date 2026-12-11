@@ -73,7 +73,14 @@ jobs:
           # 校验真实 Docker 端口一对一映射，原 WebUI 端口同时保留。
           docker inspect -f '{{json .NetworkSettings.Ports}}' deepseek-harness | python3 -c 'import json,sys; ports=json.load(sys.stdin); assert all(any(x["HostIp"]=="0.0.0.0" and x["HostPort"]==str(p) for x in (ports.get(str(p)+"/tcp") or [])) for p in (3080,18000,18001,18002,18004)); assert not ports.get("18003/tcp")'
           docker exec -d deepseek-harness node -e 'require("node:http").createServer((req,res)=>res.end("easy-port-check")).listen(18000,"0.0.0.0")'
-          test "$(curl --noproxy '*' --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18000)" = easy-port-check
+          # docker exec -d 在监听就绪前返回，首次连接可能被 Docker 代理重置。
+          body=''
+          for attempt in $(seq 1 20); do
+            body="$(curl --noproxy '*' --max-time 2 -fsS http://127.0.0.1:18000 2>/dev/null)" || body=''
+            if [ "$body" = easy-port-check ]; then break; fi
+            sleep 1
+          done
+          test "$body" = easy-port-check
           host_ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if($i=="src") {print $(i+1); exit}}')"
           test -n "$host_ip"
           test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "http://$host_ip:3080/dsh-webui-auth/login")" = 200
