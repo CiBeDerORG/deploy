@@ -40,6 +40,7 @@ class EasyNetTopoSub2APITests(unittest.TestCase):
             "deploy/lib/image-sources.sh",
             "deploy/lib/platform.sh",
             "deploy/lib/app-config.sh",
+            "deploy/lib/docker-port-mapping.sh",
             "sub2api/config.yaml", "sub2api/secrets.yaml",
             "sub2api/deploy/config.env.example", "sub2api/deploy/config.secrets.example",
         }
