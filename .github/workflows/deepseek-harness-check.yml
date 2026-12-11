@@ -138,6 +138,22 @@ jobs:
           code, _, _ = nat_request("GET", target.path + ("?" + target.query if target.query else ""), cookie=cookies)
           assert code in (200, 302, 303), "NAT core entry rejected"
           PY
+      - name: 已安装端口调整与移除回归
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/dsh-software"
+          envfile="$root/deepseek-harness/config/.env"
+          image="$(docker inspect -f '{{.Image}}' deepseek-harness)"
+          sudo sed -i 's/^EASY_DOCKER_EXTRA_PORTS=.*/EASY_DOCKER_EXTRA_PORTS="18010-18012"/' "$envfile"
+          sudo bash "$root/deepseek-harness/deploy/reconfigure-ports.sh"
+          docker inspect -f '{{json .NetworkSettings.Ports}}' deepseek-harness | python3 -c 'import json,sys; p=json.load(sys.stdin); assert all(p.get(str(n)+"/tcp") for n in (3080,18010,18011,18012)); assert not p.get("18000/tcp")'
+          test "$(docker inspect -f '{{.Image}}' deepseek-harness)" = "$image"
+          sudo bash "$root/deepseek-harness/deploy/get-install-result.sh" | python3 -c 'import json,sys; assert json.load(sys.stdin)["auth"]["state"]=="initialized"'
+          sudo sed -i 's/^EASY_DOCKER_EXTRA_PORTS=.*/EASY_DOCKER_EXTRA_PORTS=""/' "$envfile"
+          sudo bash "$root/deepseek-harness/deploy/reconfigure-ports.sh"
+          docker inspect -f '{{json .NetworkSettings.Ports}}' deepseek-harness | python3 -c 'import json,sys; p=json.load(sys.stdin); assert p.get("3080/tcp") and not p.get("18010/tcp")'
+          test "$(docker inspect -f '{{.Image}}' deepseek-harness)" = "$image"
       - name: 清理测试容器
         if: always()
         run: docker rm -f deepseek-harness >/dev/null 2>&1 || true

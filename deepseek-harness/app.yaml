@@ -51,6 +51,9 @@ package:
   - source: deepseek-harness/deploy/install.sh
     destination: deepseek-harness/deploy/install.sh
     mode: '0755'
+  - source: deepseek-harness/deploy/reconfigure-ports.sh
+    destination: deepseek-harness/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: deepseek-harness/deploy/update.sh
     destination: deepseek-harness/deploy/update.sh
     mode: '0755'
