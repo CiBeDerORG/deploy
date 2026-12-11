@@ -49,17 +49,7 @@ deploy_prepare_port_mapping() {
     [[ -e "$definition" ]] || return 0
     [[ -f "$definition" ]] || { deploy_port_mapping_error '能力声明必须为普通文件'; return 1; }
     while IFS= read -r line || [[ -n "$line" ]]; do
-        line="${line%使用一致的 Compose 文件顺序，空配置时不读取旧覆盖文件。
-deploy_compose_with_ports() {
-    local project="$1" base="$2" override="$3"
-    shift 3
-    if [[ -n "$override" ]]; then
-        docker compose -p "$project" -f "$base" -f "$override" "$@"
-    else
-        docker compose -p "$project" -f "$base" "$@"
-    fi
-}
-\r'}"
+        line="${line%$'\r'}"
         case "$line" in ''|\#*) continue ;; esac
         [[ "$line" == *=* ]] || { deploy_port_mapping_error '能力声明格式无效'; return 1; }
         key="${line%%=*}"; value="${line#*=}"
