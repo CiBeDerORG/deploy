@@ -24,6 +24,9 @@ package:
   - source: deepseek-harness/deploy/docker-compose.yaml
     destination: deepseek-harness/deploy/docker-compose.yaml
     mode: '0644'
+  - source: deepseek-harness/deploy/docker-port-mapping.env
+    destination: deepseek-harness/deploy/docker-port-mapping.env
+    mode: '0644'
   - source: deepseek-harness/deploy/versions.env
     destination: deepseek-harness/deploy/versions.env
     mode: '0644'

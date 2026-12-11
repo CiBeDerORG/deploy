@@ -183,8 +183,18 @@ macOS Apple Silicon 主机使用当前登录用户的 Docker Desktop，不以 ro
 
 已接入公共端口映射模块的应用，可在 config.yaml 声明可选 `port_ranges` 字段 `EASY_DOCKER_EXTRA_PORTS`。EasyNetTopo 根据字段类型渲染多段起止端口组件，Agent 独立校验区间和清单中固定 TCP 端口冲突。该类型是 v2 扩展，使用前需升级两个 Easy 项目。沿用现有通用安装表单、配置权限和 .env 持久化，无需按应用 ID 注册字段。空字符串不增加映射，单个端口或连续范围使用逗号分隔，如 3000,18000-18049。第一阶段仅支持 TCP、同端口映射、继承应用绑定 IPv4、最多 100 个端口。
 
-应用生命周期入口应统一调用 lib/docker-port-mapping.sh 中的 deploy_render_port_mapping 和 deploy_compose_with_ports；由调用者提供允许的 Compose 服务、绑定 IP、数量限制、保留端口和应用私有 config 目录中的覆盖文件路径。生成的 docker-compose.easy.yaml 不提交 Git，不能覆盖原始 Compose 文件。空配置不加载旧覆盖文件。已明确指定 -f 的历史应用需要一次性接入公共函数；不能仅新增字段就声称未接入的应用已支持。安装包必须包含公共模块。Linux/fnOS 和 macOS 仍沿用现有部署入口。
+运行能力由应用源的固定文件 `deploy/docker-port-mapping.env` 声明，不在 EasyNetTopo 或 Agent 中按应用名注册。例如：
+
+```dotenv
+PORT_MAPPING_SERVICE=deepseek-harness
+PORT_MAPPING_CONFIG_KEY=EASY_DOCKER_EXTRA_PORTS
+PORT_MAPPING_BIND_ADDRESS_KEY=DSH_BIND_IP
+PORT_MAPPING_RESERVED_PORTS=3080
+PORT_MAPPING_RESERVED_KEYS=DSH_PORT
+```
+
+`PORT_MAPPING_RESERVED_PORTS` 为清单所有 TCP 容器端口（升序去重），`PORT_MAPPING_RESERVED_KEYS` 为对应宿主端口配置键（字典序去重）。维护工具强制核对 Compose 服务、网络模式、字段类型、全部已有端口及保留字段，并要求声明文件和公共模块列入安装包。应用生命周期入口一次性接入 `deploy_prepare_port_mapping "$BASE_DIR"` 和 `deploy_compose_with_ports` 后，只需修改源的配置定义及能力声明即可启用或关闭；公共脚本按字面读取声明，不执行文本。源移除端口字段时不再使用宿主遗留的声明或配置值。生成的 docker-compose.easy.yaml 不提交 Git，不能覆盖原始 Compose 文件。空配置不加载旧覆盖文件。已明确指定 -f 的历史应用需要一次性接入公共函数；不能仅新增字段就声称未接入的应用已支持。安装包必须包含公共模块。Linux/fnOS 和 macOS 仍沿用现有部署入口。
 
 额外端口不自动获得应用 WebUI 的认证，也不自动开放防火墙。公共模块拒绝重复、倒置、越界及应用保留端口；其他容器或宿主机的真实端口冲突由 Docker 启动结果最终判定。配置变更需通过现有容器重建流程生效。原始应用数据和凭据的保留规则不变。
 
-本阶段 DeepSeek Harness 为首个接入应用。完整 capabilities 清单、宿主其他应用端口预检和已安装服务配置编辑尚待实现；未接入公共 Compose 执行入口的历史应用不会自动获得实际映射。
+本阶段 DeepSeek Harness 为首个接入应用。当前以固定源能力文件作为声明入口，不额外引入顶层 capabilities 节点；宿主其他应用端口预检和已安装服务配置编辑尚待实现；未接入公共 Compose 执行入口的历史应用不会自动获得实际映射。

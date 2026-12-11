@@ -194,6 +194,47 @@ def resolve_config(data: dict, root: Path) -> list[dict]:
     return fields
 
 
+def validate_port_mapping_definition(data: dict, files: dict, services: dict, config: dict) -> None:
+    """能力声明由应用包提供，校验真实服务、字段类型及所有固定 TCP 端口。"""
+    path = data["id"] + "/deploy/docker-port-mapping.env"
+    ranges = {key for key, field in config.items() if field["type"] == "port_ranges"}
+    if not ranges and path not in files:
+        return
+    require(data.get("schema_version") == 2 and len(ranges) == 1 and path in files,
+            "port_ranges 必须对应唯一的 Docker 端口映射能力声明")
+    require("deploy/lib/docker-port-mapping.sh" in files, "端口映射能力缺少公共执行模块")
+    require(files[path].stat().st_size <= 8192, "端口映射声明过长")
+    values = {}
+    for line in files[path].read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        require(bool(sep) and key not in values, "端口映射声明格式无效或键重复")
+        values[key] = value
+    required = {"PORT_MAPPING_SERVICE", "PORT_MAPPING_CONFIG_KEY", "PORT_MAPPING_BIND_ADDRESS_KEY",
+                "PORT_MAPPING_RESERVED_PORTS", "PORT_MAPPING_RESERVED_KEYS"}
+    require(set(values) == required, "端口映射能力声明键缺失或未知")
+    service = values["PORT_MAPPING_SERVICE"]
+    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", service) is not None and service in services,
+            "端口映射能力引用不存在的 Compose 服务")
+    require(services[service].get("network_mode", "") not in ("host", "none")
+            and not str(services[service].get("network_mode", "")).startswith(("service:", "container:")),
+            "端口映射能力不支持共享或无网络模式")
+    require(values["PORT_MAPPING_CONFIG_KEY"] in ranges, "端口映射能力配置键不是 port_ranges")
+    bind = values["PORT_MAPPING_BIND_ADDRESS_KEY"]
+    require(bind in config and config[bind]["type"] == "ipv4", "端口映射能力绑定地址必须引用 IPv4 字段")
+    fixed = [p for p in data["ports"] if p["protocol"] == "tcp"]
+    expected_ports = ",".join(str(p) for p in sorted({p["container_port"] for p in fixed}))
+    expected_keys = ",".join(sorted({p["host_port_key"] for p in fixed}))
+    require(values["PORT_MAPPING_RESERVED_PORTS"] == expected_ports and values["PORT_MAPPING_RESERVED_KEYS"] == expected_keys,
+            "端口映射能力保留端口必须与清单 TCP 端口一致")
+    for name, details in services.items():
+        declared = [p for p in data["ports"] if p.get("service") == name]
+        for mapping in details.get("ports", []):
+            require(any(compose_port_match(mapping, p) for p in declared),
+                    "启用端口映射能力的应用必须在清单声明全部已有 Compose 端口")
+
+
 def defaults_text(fields: list[dict], target: str) -> str:
     lines = ["# 由 config.yaml / secrets.yaml 生成，请勿手工维护；不是运行时配置。"]
     for field in fields:
@@ -400,6 +441,8 @@ def validate(manifest: Path, root: Path = DEFAULT_ROOT, schema_path: Path | None
         declared = services[service].get("ports", [])
         require(isinstance(declared, list) and any(compose_port_match(e, port) for e in declared),
                 f"Compose port mapping absent or mismatched: {port['id']}")
+
+    validate_port_mapping_definition(data, files, services, config)
 
     for action_name, action in data["actions"].items():
         strategy = action["strategy"]

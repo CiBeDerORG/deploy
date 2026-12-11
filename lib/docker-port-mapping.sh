@@ -38,6 +38,64 @@ deploy_render_port_mapping() (
     } > "$temporary" && chmod 0600 "$temporary" && mv -f -- "$temporary" "$output"
 )
 
+# 只读取应用源提供的固定声明文件；不 source、不 eval，也不接受用户覆盖声明。
+# 普通配置值已由 deploy_load_app_config 加载，最终 Compose 路径仅来自应用私有目录。
+deploy_prepare_port_mapping() {
+    local app_dir="$1" definition="$1/deploy/docker-port-mapping.env"
+    local line key value seen='|' service='' config_key='' bind_key='' reserved='' reserved_keys='' port
+    local -a keys
+    DEPLOY_PORT_MAPPING_OVERRIDE=""
+    [[ ! -L "$definition" ]] || { deploy_port_mapping_error '能力声明不能是符号链接'; return 1; }
+    [[ -e "$definition" ]] || return 0
+    [[ -f "$definition" ]] || { deploy_port_mapping_error '能力声明必须为普通文件'; return 1; }
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%使用一致的 Compose 文件顺序，空配置时不读取旧覆盖文件。
+deploy_compose_with_ports() {
+    local project="$1" base="$2" override="$3"
+    shift 3
+    if [[ -n "$override" ]]; then
+        docker compose -p "$project" -f "$base" -f "$override" "$@"
+    else
+        docker compose -p "$project" -f "$base" "$@"
+    fi
+}
+\r'}"
+        case "$line" in ''|\#*) continue ;; esac
+        [[ "$line" == *=* ]] || { deploy_port_mapping_error '能力声明格式无效'; return 1; }
+        key="${line%%=*}"; value="${line#*=}"
+        [[ "$seen" != *"|$key|"* ]] || { deploy_port_mapping_error '能力声明键重复'; return 1; }
+        case "$key" in
+            PORT_MAPPING_SERVICE) service="$value" ;;
+            PORT_MAPPING_CONFIG_KEY) config_key="$value" ;;
+            PORT_MAPPING_BIND_ADDRESS_KEY) bind_key="$value" ;;
+            PORT_MAPPING_RESERVED_PORTS) reserved="$value" ;;
+            PORT_MAPPING_RESERVED_KEYS) reserved_keys="$value" ;;
+            *) deploy_port_mapping_error '能力声明含未知键'; return 1 ;;
+        esac
+        seen="$seen$key|"
+    done < "$definition"
+    for key in PORT_MAPPING_SERVICE PORT_MAPPING_CONFIG_KEY PORT_MAPPING_BIND_ADDRESS_KEY PORT_MAPPING_RESERVED_PORTS PORT_MAPPING_RESERVED_KEYS; do
+        [[ "$seen" == *"|$key|"* ]] || { deploy_port_mapping_error '能力声明缺少必需键'; return 1; }
+    done
+    [[ "$service" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && "$config_key" =~ ^[A-Z][A-Z0-9_]*$ && "$bind_key" =~ ^[A-Z][A-Z0-9_]*$ ]] || { deploy_port_mapping_error '能力服务或配置键无效'; return 1; }
+    [[ -z "$reserved" || "$reserved" =~ ^[1-9][0-9]{0,4}(,[1-9][0-9]{0,4})*$ ]] || { deploy_port_mapping_error '保留端口声明无效'; return 1; }
+    [[ -z "$reserved_keys" || "$reserved_keys" =~ ^[A-Z][A-Z0-9_]*(,[A-Z][A-Z0-9_]*)*$ ]] || { deploy_port_mapping_error '保留端口键声明无效'; return 1; }
+    # 如果更新后的模板已移除能力字段，不使用上一个包留下的声明或旧用户值。
+    [[ -f "$app_dir/deploy/config.env.example" && ! -L "$app_dir/deploy/config.env.example" ]] || { deploy_port_mapping_error '应用默认配置模板缺失'; return 1; }
+    grep -q "^$config_key=" "$app_dir/deploy/config.env.example" || return 0
+    [[ -n "${!config_key:-}" ]] || return 0
+    if [[ -n "$reserved_keys" ]]; then
+        IFS=, read -r -a keys <<< "$reserved_keys"
+        for key in "${keys[@]}"; do
+            port="${!key:-}"
+            [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || { deploy_port_mapping_error "保留端口 $key 无效"; return 1; }
+            reserved="${reserved:+$reserved,}$port"
+        done
+    fi
+    deploy_render_port_mapping "$service" "${!bind_key:-}" "${!config_key}" 100 "$reserved" "$app_dir/config/docker-compose.easy.yaml" || return 1
+    DEPLOY_PORT_MAPPING_OVERRIDE="$app_dir/config/docker-compose.easy.yaml"
+}
+
 # 所有生命周期命令使用一致的 Compose 文件顺序，空配置时不读取旧覆盖文件。
 deploy_compose_with_ports() {
     local project="$1" base="$2" override="$3"

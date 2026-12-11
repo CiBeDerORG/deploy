@@ -99,11 +99,8 @@ prepare_runtime() {
   command -v docker >/dev/null && docker compose version >/dev/null || fail '需要 Docker 和 Compose v2'
   valid_ip "${DSH_BIND_IP:-}" || fail 'DSH_BIND_IP 必须为有效 IPv4 地址（支持 0.0.0.0）'
   [[ "${DSH_PORT:-}" =~ ^[1-9][0-9]{0,4}$ ]] && (( DSH_PORT <= 65535 )) || fail 'DSH_PORT 无效'
-  ACTIVE_EXTRA_COMPOSE=""
-  if [[ -n "${EASY_DOCKER_EXTRA_PORTS:-}" ]]; then
-    deploy_render_port_mapping deepseek-harness "$DSH_BIND_IP" "$EASY_DOCKER_EXTRA_PORTS" 100 "3080,$DSH_PORT" "$EXTRA_COMPOSE" || exit 1
-    ACTIVE_EXTRA_COMPOSE="$EXTRA_COMPOSE"
-  fi
+  deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+  ACTIVE_EXTRA_COMPOSE="$DEPLOY_PORT_MAPPING_OVERRIDE"
   # 旧配置可能保留已废弃字段，绝不直接信任它们作为运行身份。
   # 卸载只需要解析 Compose 配置；安装阶段另行计算实际运行身份。
   export DSH_RUN_UID=1000 DSH_RUN_GID=1000

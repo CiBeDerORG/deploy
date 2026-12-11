@@ -25,3 +25,31 @@ docker() { printf '%s\n' "$*"; }
 [[ "$(deploy_compose_with_ports app base.yaml '' up -d)" == 'compose -p app -f base.yaml up -d' ]]
 [[ "$(deploy_compose_with_ports app base.yaml extra.yaml up -d)" == 'compose -p app -f base.yaml -f extra.yaml up -d' ]]
 printf '端口映射公共模块测试通过\n'
+
+# 任意未注册应用只依靠源声明和通用配置值生成覆盖文件。
+appdir="$work/other-app"
+mkdir -p "$appdir/deploy" "$appdir/config"
+cat > "$appdir/deploy/docker-port-mapping.env" <<'DEFINITION'
+PORT_MAPPING_SERVICE=other-api
+PORT_MAPPING_CONFIG_KEY=OTHER_EXTRA_PORTS
+PORT_MAPPING_BIND_ADDRESS_KEY=OTHER_BIND
+PORT_MAPPING_RESERVED_PORTS=8080
+PORT_MAPPING_RESERVED_KEYS=OTHER_WEB_PORT
+DEFINITION
+printf 'OTHER_EXTRA_PORTS=""\n' > "$appdir/deploy/config.env.example"
+OTHER_EXTRA_PORTS='20000-20002,20004'
+OTHER_BIND=127.0.0.1 OTHER_WEB_PORT=9090
+deploy_prepare_port_mapping "$appdir"
+[[ "$DEPLOY_PORT_MAPPING_OVERRIDE" == "$appdir/config/docker-compose.easy.yaml" ]]
+grep -Fx '  other-api:' "$DEPLOY_PORT_MAPPING_OVERRIDE"
+grep -Fx '      - "127.0.0.1:20000-20002:20000-20002/tcp"' "$DEPLOY_PORT_MAPPING_OVERRIDE"
+OTHER_EXTRA_PORTS=9090
+if deploy_prepare_port_mapping "$appdir" 2>/dev/null; then exit 1; fi
+OTHER_EXTRA_PORTS=''
+deploy_prepare_port_mapping "$appdir"
+[[ -z "$DEPLOY_PORT_MAPPING_OVERRIDE" ]]
+OTHER_EXTRA_PORTS=20000
+: > "$appdir/deploy/config.env.example"
+deploy_prepare_port_mapping "$appdir"
+[[ -z "$DEPLOY_PORT_MAPPING_OVERRIDE" ]]
+printf '源声明驱动能力回归通过\n'
