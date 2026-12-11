@@ -72,6 +72,9 @@ package:
   - source: lib/platform.sh
     destination: deploy/lib/platform.sh
     mode: '0644'
+  - source: lib/docker-port-mapping.sh
+    destination: deploy/lib/docker-port-mapping.sh
+    mode: '0644'
   - source: lib/app-config.sh
     destination: deploy/lib/app-config.sh
     mode: '0644'

@@ -23,3 +23,13 @@ fields:
   description: 绝对路径，留空使用应用内置 workspace 目录；不存在时自动创建，运行身份与权限自动处理
   custom_input: true
   editable: true
+- key: EASY_DOCKER_EXTRA_PORTS
+  label: 自定义端口映射
+  type: string
+  required: false
+  default: ''
+  description: 可填写单个端口和连续范围，逗号分隔，如 3000,18000-18049；TCP 宿主与容器端口一致，继承绑定 IP，最多 100 个；留空不开放。调试端口不受 DSH WebUI 认证保护。
+  custom_input: true
+  editable: true
+  max_length: 1200
+  pattern: '^([1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?(,[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?)*)?$'
