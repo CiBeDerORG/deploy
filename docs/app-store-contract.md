@@ -208,3 +208,5 @@ PORT_MAPPING_RESERVED_KEYS=DSH_PORT
 AutoGLM-GUI、Mihomo、OpenCode、Portainer、Qoder2API Hub、Sub2API 已一次性接入公共端口映射模块的安装/更新入口；缺省没有能力声明，不新增监听端口。开启时在源中新增 port_ranges 字段、生成默认模板，并将固定 docker-port-mapping.env 加入安装包。没有绑定 IPv4 字段的应用需在源配置中新增一个，仅作为额外端口的绑定地址。卸载按已有 Compose 项目执行 down，不要求有效的额外端口配置。
 
 EasyTier 使用 host 网络，不使用 Docker published ports。EasyNetTopo 自身使用受保护的自更新链路，暂不开放额外端口编辑。本阶段新增适配仅保证安装/更新路径；已安装配置即时编辑仍要求应用实现 reconfigure-ports.sh，当前仅 DSH 已接入。
+
+契约测试在隔离目录中复制 AutoGLM-GUI，仅增加源配置、声明及包清单，保持安装脚本和原始 Compose 字节不变；检查开启及清空范围的 Compose 命令，并在 CI 中用真实 Docker Compose config 验证最终合并端口。该测试不拉取或启动 AutoGLM 镜像。

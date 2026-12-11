@@ -2,6 +2,12 @@ import importlib.util
 from pathlib import Path
 import unittest
 import tempfile
+import json
+import os
+import shutil
+import subprocess
+
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,3 +49,84 @@ class PortRangesDefinitionTests(unittest.TestCase):
             definition.write_text(valid.replace("PORT_MAPPING_RESERVED_PORTS=8080", "PORT_MAPPING_RESERVED_PORTS=8081"))
             with self.assertRaises(validator.ManifestError):
                 validator.validate_port_mapping_definition(data, files, services, config)
+
+    def test_existing_app_enables_mapping_by_source_files_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            app = root / "autoglm-gui"
+            shutil.copytree(ROOT / "autoglm-gui", app)
+            shutil.copytree(ROOT / "schema", root / "schema")
+            shutil.copytree(ROOT / "lib", root / "lib")
+            shutil.copytree(ROOT / "lib", root / "deploy/lib")
+            (root / "deploy/.env").write_text("")
+            (root / "deploy/.secrets").write_text("")
+            installer = app / "deploy/install.sh"
+            script_before = installer.read_bytes()
+            compose_before = (app / "deploy/docker-compose.yaml").read_bytes()
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            mock = bin_dir / "docker"
+            mock.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "$DOCKER_CAPTURE"
+if [[ "$1" == compose && "$*" == *' config --quiet' && -n "\${REAL_DOCKER:-}" ]]; then
+    args=("$@")
+    unset 'args[\${#args[@]}-1]'
+    "$REAL_DOCKER" "\${args[@]}" --format json > "$COMPOSE_CAPTURE"
+fi
+""".replace("\\$", "$"))
+            mock.chmod(0o755)
+            log = root / "docker.log"
+            capture = root / "compose.json"
+            env = {**os.environ, "PATH": str(bin_dir) + ":" + os.environ["PATH"],
+                   "EASYHOSTAGENT_PLATFORM": "macos", "DOCKER_CAPTURE": str(log),
+                   "COMPOSE_CAPTURE": str(capture),
+                   "REAL_DOCKER": (shutil.which("docker") or "") if os.getenv("EASY_TEST_REAL_COMPOSE") == "1" else ""}
+            if os.getenv("EASY_TEST_REAL_COMPOSE") == "1":
+                self.assertTrue(env["REAL_DOCKER"], "CI must have Docker Compose")
+            def run(mode):
+                log.write_text("")
+                result = subprocess.run(["bash", str(installer), mode], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return log.read_text()
+
+            override = app / "config/docker-compose.easy.yaml"
+            self.assertNotIn(str(override), run("install"))
+            # 只变更源配置、能力声明和其包清单，不动应用脚本及原始 Compose。
+            config = yaml.safe_load((app / "config.yaml").read_text())
+            config["fields"].append({"key": "TEST_EXTRA_PORTS", "label": "调试端口",
+                                     "type": "port_ranges", "required": False,
+                                     "default": "", "custom_input": True, "editable": True,
+                                     "description": "仅测试源驱动能力"})
+            (app / "config.yaml").write_text(yaml.safe_dump(config, allow_unicode=True))
+            manifest_path = app / "app.yaml"
+            manifest = yaml.safe_load(manifest_path.read_text())
+            declaration = "autoglm-gui/deploy/docker-port-mapping.env"
+            manifest["package"]["files"].append({"source": declaration, "destination": declaration})
+            manifest_path.write_text(yaml.safe_dump(manifest, allow_unicode=True))
+            (root / declaration).write_text(
+                "PORT_MAPPING_SERVICE=autoglm-gui\nPORT_MAPPING_CONFIG_KEY=TEST_EXTRA_PORTS\n"
+                "PORT_MAPPING_BIND_ADDRESS_KEY=AUTOGLM_GUI_BIND_IP\nPORT_MAPPING_RESERVED_PORTS=8000\n"
+                "PORT_MAPPING_RESERVED_KEYS=AUTOGLM_GUI_HTTP_PORT\n")
+            fields = validator.resolve_config(manifest, root)
+            (app / "deploy/config.env.example").write_text(validator.defaults_text(fields, "env"))
+            validator.validate(manifest_path, root)
+            # 安装表单或 CLI 写入正常应用配置。
+            runtime = app / "config/.env"
+            with runtime.open("a") as f:
+                f.write('TEST_EXTRA_PORTS="18000-18002,18005"\n')
+            commands = run("update")
+            for action in ("config --quiet", "pull autoglm-gui", "up -d"):
+                self.assertTrue(any(str(override) in line and action in line for line in commands.splitlines()), action)
+            self.assertIn('"127.0.0.1:18000-18002:18000-18002/tcp"', override.read_text())
+            if env["REAL_DOCKER"]:
+                ports = json.loads(capture.read_text())["services"]["autoglm-gui"]["ports"]
+                self.assertEqual({(int(p["published"]), p["target"]) for p in ports},
+                                 {(8000, 8000), (18000, 18000), (18001, 18001), (18002, 18002), (18005, 18005)})
+            runtime.write_text(runtime.read_text().replace("18000-18002,18005", ""))
+            self.assertNotIn(str(override), run("update"))
+            if env["REAL_DOCKER"]:
+                ports = json.loads(capture.read_text())["services"]["autoglm-gui"]["ports"]
+                self.assertEqual({int(p["published"]) for p in ports}, {8000})
+            self.assertEqual(installer.read_bytes(), script_before)
+            self.assertEqual((app / "deploy/docker-compose.yaml").read_bytes(), compose_before)
