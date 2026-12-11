@@ -96,3 +96,31 @@ deploy_compose_with_ports() {
         docker compose -p "$project" -f "$base" "$@"
     fi
 }
+
+# 未启用时保留原 Compose 命令；启用时附加固定覆盖文件。
+deploy_compose_optional_ports() {
+    local base="$1" override="$2"
+    shift 2
+    if [[ -z "$override" ]]; then
+        docker compose "$@"
+        return
+    fi
+    local -a args
+    local found=0
+    args=()
+    while (( $# )); do
+        if [[ "$1" == -f && "${2:-}" == "$base" ]]; then
+            args+=(-f "$base" -f "$override")
+            found=1
+            shift 2
+        else
+            args+=("$1")
+            shift
+        fi
+    done
+    if (( found )); then
+        docker compose "${args[@]}"
+    else
+        docker compose -f "$base" -f "$override" "${args[@]}"
+    fi
+}

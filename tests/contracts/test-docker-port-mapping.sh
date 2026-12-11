@@ -53,3 +53,7 @@ OTHER_EXTRA_PORTS=20000
 deploy_prepare_port_mapping "$appdir"
 [[ -z "$DEPLOY_PORT_MAPPING_OVERRIDE" ]]
 printf '源声明驱动能力回归通过\n'
+
+[[ "$(deploy_compose_optional_ports base.yaml '' --env-file config.env up -d)" == 'compose --env-file config.env up -d' ]]
+[[ "$(deploy_compose_optional_ports base.yaml extra.yaml --env-file config.env up -d)" == 'compose -f base.yaml -f extra.yaml --env-file config.env up -d' ]]
+[[ "$(deploy_compose_optional_ports base.yaml extra.yaml --project-directory /app -f base.yaml up -d)" == 'compose --project-directory /app -f base.yaml -f extra.yaml up -d' ]]

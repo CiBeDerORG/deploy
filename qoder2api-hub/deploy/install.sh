@@ -46,8 +46,21 @@ deploy_prepare_images "$SOFTWARE_ROOT" "$IMAGE_CONFIG_FILE" DEPLOY_QODER2API_HUB
 export QODER2API_HUB_BIND_IP QODER2API_HUB_PORT QODER2API_HUB_API_KEY
 export QODER2API_HUB_HTTP_PROXY QODER2API_HUB_HTTPS_PROXY QODER2API_HUB_ALL_PROXY
 export DEPLOY_QODER2API_HUB_IMAGE TZ
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+fi
 compose() {
-    docker compose --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+    if [[ -n "${DEPLOY_PORT_MAPPING_OVERRIDE:-}" ]]; then
+        deploy_compose_optional_ports "$COMPOSE_FILE" "$DEPLOY_PORT_MAPPING_OVERRIDE" --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+    else
+        docker compose --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+    fi
 }
 compose config --quiet || fail "Compose 配置校验失败"
 resolved_image="$(compose config --images)" || fail "无法读取 Compose 解析后的镜像地址"

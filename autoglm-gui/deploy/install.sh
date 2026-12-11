@@ -23,7 +23,8 @@ containers="$(docker ps -aq --filter label=com.docker.compose.project=autoglm-gu
 while IFS= read -r container; do
     [ -n "$container" ] || continue
     owner="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}|{{ index .Config.Labels "com.docker.compose.project.config_files" }}|{{ index .Config.Labels "com.docker.compose.service" }}' "$container")"
-    [ "$owner" = "$DEPLOY_DIR|$DEPLOY_DIR/docker-compose.yaml|autoglm-gui" ] ||
+    [[ "$owner" == "$DEPLOY_DIR|$DEPLOY_DIR/docker-compose.yaml|autoglm-gui" ||
+       "$owner" == "$DEPLOY_DIR|$DEPLOY_DIR/docker-compose.yaml,$BASE_DIR/config/docker-compose.easy.yaml|autoglm-gui" ]] ||
         fail "同名 Compose 项目属于其他部署"
 done <<< "$containers"
 
@@ -38,8 +39,13 @@ DEPLOY_AUTOGLM_GUI_IMAGE="$AUTOGLM_GUI_IMAGE"
 export DEPLOY_AUTOGLM_GUI_IMAGE
 
 compose() {
-    docker compose --env-file /dev/null --project-name autoglm-gui \
+    if [[ -n "${DEPLOY_PORT_MAPPING_OVERRIDE:-}" ]]; then
+        deploy_compose_optional_ports "$DEPLOY_DIR/docker-compose.yaml" "$DEPLOY_PORT_MAPPING_OVERRIDE" --env-file /dev/null --project-name autoglm-gui \
         --project-directory "$DEPLOY_DIR" -f "$DEPLOY_DIR/docker-compose.yaml" "$@"
+    else
+        docker compose --env-file /dev/null --project-name autoglm-gui \
+        --project-directory "$DEPLOY_DIR" -f "$DEPLOY_DIR/docker-compose.yaml" "$@"
+    fi
 }
 
 if [ "$MODE" = uninstall ]; then
@@ -69,6 +75,15 @@ source "$SOFTWARE_ROOT/deploy/lib/image-sources.sh"
 image_config="$SOFTWARE_ROOT/deploy/.env"
 [ -f "$image_config" ] || image_config="$ENV_FILE"
 deploy_prepare_images "$SOFTWARE_ROOT" "$image_config" DEPLOY_AUTOGLM_GUI_IMAGE
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+fi
 compose config --quiet
 compose pull autoglm-gui || fail "镜像拉取失败，现有容器保持原状"
 compose up -d --pull never --wait --wait-timeout 150 autoglm-gui ||
