@@ -14,7 +14,7 @@ if docker inspect opencode >/dev/null 2>&1; then
   work="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' opencode)"
   project="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' opencode)"
   config="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' opencode)"
-  [[ "$project" == opencode && "$work" == "$HERE" && "$config" == "$HERE/docker-compose.yaml" ]] ||
+  [[ "$project" == opencode && "$work" == "$HERE" && ( "$config" == "$HERE/docker-compose.yaml" || "$config" == "$HERE/docker-compose.yaml,$BASE_DIR/config/docker-compose.easy.yaml" ) ]] ||
     { echo "同名 OpenCode 容器不属于当前部署目录，拒绝卸载" >&2; exit 1; }
 fi
 docker compose -p opencode -f "$HERE/docker-compose.yaml" down

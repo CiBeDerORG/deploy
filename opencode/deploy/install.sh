@@ -31,7 +31,11 @@ OWNER_GROUP="$(id -gn "$OWNER_USER" 2>/dev/null || id -gn)"
 
 
 compose() {
-    docker compose "$@"
+    if [[ -n "${DEPLOY_PORT_MAPPING_OVERRIDE:-}" ]]; then
+        deploy_compose_optional_ports "$DEPLOY_DIR/docker-compose.yaml" "$DEPLOY_PORT_MAPPING_OVERRIDE" "$@"
+    else
+        docker compose "$@"
+    fi
 }
 
 check_runtime() {
@@ -172,10 +176,10 @@ fix_permissions() {
 
     # 只调整原生应用配置，绝不将部署密钥临时改为组可读。
     if ! deploy_is_macos; then
-        find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' \
+        find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' ! -name 'docker-compose.easy.yaml' \
             -exec chown "$OWNER_USER:$OWNER_GROUP" {} +
     fi
-    find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' -exec chmod 0660 {} +
+    find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' ! -name 'docker-compose.easy.yaml' -exec chmod 0660 {} +
     [ ! -f "$CONFIG_FILE" ] || chmod 0660 "$CONFIG_FILE"
     # 应用原生配置允许维护组编辑；部署凭据保持 root 专属且不可由组成员替换。
     if [ "$ENV_FILE" = "$CONFIG_DIR/.env" ]; then
@@ -311,6 +315,15 @@ fi
 echo " 时间: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+fi
 echo "[1/5] 校验 Compose 配置..."
 if ! compose config >/dev/null; then
     echo "Compose 配置校验失败。" >&2
