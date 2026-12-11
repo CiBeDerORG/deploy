@@ -196,7 +196,7 @@ wait_running() {
 }
 
 case "$MODE" in
-    install|update)
+    install|update|reconfigure-ports)
         ;;
     *)
         echo "未知模式: $MODE" >&2
@@ -214,13 +214,13 @@ validate_config
     exit 1
 }
 
-if [ "$MODE" = "update" ] && [ ! -d "$DATA_DIR" ]; then
+if [[ "$MODE" != install ]] && [[ ! -d "$DATA_DIR" || -L "$DATA_DIR" ]]; then
     echo "Portainer 数据目录不存在: $DATA_DIR" >&2
     echo "请先运行安装。" >&2
     exit 1
 fi
 
-mkdir -p "$DATA_DIR"
+if [[ "$MODE" != reconfigure-ports ]]; then mkdir -p "$DATA_DIR"; fi
 cd "$DEPLOY_DIR"
 
 IMAGE_SOURCES_LIB="$SOFTWARE_ROOT/deploy/lib/image-sources.sh"
@@ -233,6 +233,25 @@ deploy_load_versions "$SOFTWARE_ROOT" || exit 1
 DEPLOY_PORTAINER_IMAGE="$PORTAINER_IMAGE"
 IMAGE_CONFIG_FILE="$SOFTWARE_ROOT/deploy/.env"
 [ -f "$IMAGE_CONFIG_FILE" ] || IMAGE_CONFIG_FILE="$ENV_FILE"
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+fi
+
+if [[ "$MODE" == reconfigure-ports ]]; then
+    [[ "${DEPLOY_PORT_MAPPING_SERVICE:-}" == "$SERVICE" ]] || { echo "未声明当前服务的端口能力" >&2; exit 1; }
+    DEPLOY_PORTAINER_IMAGE="$(deploy_existing_service_image "$BASE_DIR" portainer "$SERVICE" "$CONTAINER")" || exit 1
+    export DEPLOY_PORTAINER_IMAGE
+    compose config --quiet
+    compose up -d --no-deps --no-build --pull never --wait --wait-timeout 120 "$SERVICE"
+    wait_running
+    exit 0
+fi
 deploy_prepare_images "$SOFTWARE_ROOT" "$IMAGE_CONFIG_FILE" DEPLOY_PORTAINER_IMAGE
 
 echo "=================================================="
@@ -244,15 +263,6 @@ fi
 echo " 时间: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 
-PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
-[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
-DEPLOY_PORT_MAPPING_OVERRIDE=""
-if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
-    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
-    # shellcheck source=../../lib/docker-port-mapping.sh
-    source "$PORT_MAPPING_LIB"
-    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
-fi
 echo "[1/4] 校验 Compose 配置..."
 if ! compose config >/dev/null; then
     echo "Compose 配置校验失败，请检查 $ENV_FILE 和 $SECRETS_FILE。" >&2

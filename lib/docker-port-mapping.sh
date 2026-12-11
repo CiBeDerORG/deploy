@@ -45,6 +45,7 @@ deploy_prepare_port_mapping() {
     local line key value seen='|' service='' config_key='' bind_key='' reserved='' reserved_keys='' port
     local -a keys
     DEPLOY_PORT_MAPPING_OVERRIDE=""
+    DEPLOY_PORT_MAPPING_SERVICE=""
     [[ ! -L "$definition" ]] || { deploy_port_mapping_error '能力声明不能是符号链接'; return 1; }
     [[ -e "$definition" ]] || return 0
     [[ -f "$definition" ]] || { deploy_port_mapping_error '能力声明必须为普通文件'; return 1; }
@@ -73,6 +74,7 @@ deploy_prepare_port_mapping() {
     # 如果更新后的模板已移除能力字段，不使用上一个包留下的声明或旧用户值。
     [[ -f "$app_dir/deploy/config.env.example" && ! -L "$app_dir/deploy/config.env.example" ]] || { deploy_port_mapping_error '应用默认配置模板缺失'; return 1; }
     grep -q "^$config_key=" "$app_dir/deploy/config.env.example" || return 0
+    DEPLOY_PORT_MAPPING_SERVICE="$service"
     [[ -n "${!config_key:-}" ]] || return 0
     if [[ -n "$reserved_keys" ]]; then
         IFS=, read -r -a keys <<< "$reserved_keys"

@@ -32,6 +32,9 @@ package:
   - source: opencode/deploy/install.sh
     destination: opencode/deploy/install.sh
     mode: '0755'
+  - source: opencode/deploy/reconfigure-ports.sh
+    destination: opencode/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: opencode/deploy/update.sh
     destination: opencode/deploy/update.sh
     mode: '0755'

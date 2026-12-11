@@ -27,6 +27,9 @@ package:
   - source: portainer/deploy/install.sh
     destination: portainer/deploy/install.sh
     mode: '0755'
+  - source: portainer/deploy/reconfigure-ports.sh
+    destination: portainer/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: portainer/deploy/update.sh
     destination: portainer/deploy/update.sh
     mode: '0755'
