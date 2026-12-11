@@ -63,6 +63,9 @@ package:
   - source: mihomo/deploy/config.secrets.example
     destination: mihomo/deploy/config.secrets.example
     mode: '0644'
+  - source: lib/docker-port-mapping.sh
+    destination: deploy/lib/docker-port-mapping.sh
+    mode: '0644'
   - source: lib/app-config.sh
     destination: deploy/lib/app-config.sh
     mode: '0644'

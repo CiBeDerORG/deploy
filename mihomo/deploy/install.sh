@@ -65,7 +65,22 @@ deploy_prepare_images "$ROOT" "$IMAGE_CONFIG_FILE" DEPLOY_MIHOMO_IMAGE
 
 bash "$HERE/proxy-network.sh" ensure
 cd "$HERE"
-compose() { docker compose -f "$HERE/docker-compose.yaml" "$@"; }
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$MODULE/deploy/docker-port-mapping.env" || -L "$MODULE/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$MODULE" || exit 1
+fi
+compose() {
+    if [[ -n "${DEPLOY_PORT_MAPPING_OVERRIDE:-}" ]]; then
+        deploy_compose_optional_ports "$HERE/docker-compose.yaml" "$DEPLOY_PORT_MAPPING_OVERRIDE" -f "$HERE/docker-compose.yaml" "$@"
+    else
+        docker compose -f "$HERE/docker-compose.yaml" "$@"
+    fi
+}
 compose config --quiet || die "Compose 配置校验失败"
 # Download and inspect the complete official image while the old container stays up.
 compose pull || die "无法拉取官方完整版镜像；旧容器没有被替换"

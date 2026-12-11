@@ -202,3 +202,9 @@ PORT_MAPPING_RESERVED_KEYS=DSH_PORT
 ### 已安装端口配置编辑
 
 可选固定入口 `deploy/reconfigure-ports.sh` 须在应用包中以 0755 声明。它只能应用已保存的端口配置，使用已安装本地镜像和既有数据/工作目录，不允许拉取或构建镜像。Agent 使用安装记录对应的固定包验证脚本和配置，编辑仅限可写的 `port_ranges` 字段，不传递密钥。失败时由 Agent 尝试恢复原配置及容器。旧安装先正常更新至包含入口的版本，再进行端口配置编辑。DSH 为首个接入应用。
+
+### 既有桥接网络应用公共入口
+
+AutoGLM-GUI、Mihomo、OpenCode、Portainer、Qoder2API Hub、Sub2API 已一次性接入公共端口映射模块的安装/更新入口；缺省没有能力声明，不新增监听端口。开启时在源中新增 port_ranges 字段、生成默认模板，并将固定 docker-port-mapping.env 加入安装包。没有绑定 IPv4 字段的应用需在源配置中新增一个，仅作为额外端口的绑定地址。卸载按已有 Compose 项目执行 down，不要求有效的额外端口配置。
+
+EasyTier 使用 host 网络，不使用 Docker published ports。EasyNetTopo 自身使用受保护的自更新链路，暂不开放额外端口编辑。本阶段新增适配仅保证安装/更新路径；已安装配置即时编辑仍要求应用实现 reconfigure-ports.sh，当前仅 DSH 已接入。
