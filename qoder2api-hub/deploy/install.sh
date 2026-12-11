@@ -55,7 +55,7 @@ if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/dock
 fi
 
 if [[ "$MODE" == reconfigure-ports ]]; then
-    [[ -f "$BASE_DIR/deploy/docker-port-mapping.env" ]] || fail "当前应用未声明端口能力"
+    [[ "${DEPLOY_PORT_MAPPING_SERVICE:-}" == "$SERVICE" ]] || fail "当前应用未声明端口能力"
     for dir in "$BASE_DIR/data/accounts" "$BASE_DIR/data/usage"; do
         [[ -d "$dir" && ! -L "$dir" ]] || fail "已有数据目录不可用"
     done

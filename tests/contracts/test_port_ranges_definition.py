@@ -128,5 +128,44 @@ fi
             if env["REAL_DOCKER"]:
                 ports = json.loads(capture.read_text())["services"]["autoglm-gui"]["ports"]
                 self.assertEqual({int(p["published"]) for p in ports}, {8000})
+            # 用真实应用入口和模拟已安装容器标签测试即时编辑；仍使用真实 Compose config。
+            # Docker 启停由测试替身记录，不启动 AutoGLM 业务镜像。
+            mock_text = mock.read_text()
+            mock.write_text(mock_text.replace('if [[ "$1" == compose', """if [[ "$1" == ps ]]; then
+    printf '%s\\n' owned-container
+    exit 0
+fi
+if [[ "$1" == inspect || "$1" == image ]]; then
+    case "$*" in
+        *'com.docker.compose.service'*)
+            if [[ "$*" == *'com.docker.compose.project" }}|'* ]]; then
+                printf '%s\\n' "autoglm-gui|autoglm-gui|$TEST_APP/deploy|$TEST_APP/deploy/docker-compose.yaml"
+            else
+                printf '%s\\n' "$TEST_APP/deploy|$TEST_APP/deploy/docker-compose.yaml|autoglm-gui"
+            fi ;;
+        *'{{.Config.Image}}'*) printf '%s\\n' 'example/image:installed' ;;
+        *'{{.Image}}'*|*'{{.Id}}'*) printf 'sha256:%064d\\n' 1 ;;
+        *) exit 1 ;;
+    esac
+    exit 0
+fi
+if [[ "$1" == compose"""))
+            env["TEST_APP"] = str(app)
+            runtime.write_text(runtime.read_text().replace('TEST_EXTRA_PORTS=""', 'TEST_EXTRA_PORTS="18010-18012"'))
+            commands = run("reconfigure-ports")
+            self.assertIn("--no-deps --no-build --pull never", commands)
+            self.assertIn(str(override), commands)
+            self.assertNotIn(" pull autoglm-gui", commands)
+            self.assertNotIn(" build ", commands)
+            if env["REAL_DOCKER"]:
+                service = json.loads(capture.read_text())["services"]["autoglm-gui"]
+                self.assertEqual(service["image"], "example/image:installed")
+                self.assertEqual({int(p["published"]) for p in service["ports"]}, {8000, 18010, 18011, 18012})
+            runtime.write_text(runtime.read_text().replace("18010-18012", ""))
+            commands = run("reconfigure-ports")
+            self.assertNotIn(str(override), commands)
+            self.assertIn("--no-deps --no-build --pull never", commands)
+            if env["REAL_DOCKER"]:
+                self.assertEqual({int(p["published"]) for p in json.loads(capture.read_text())["services"]["autoglm-gui"]["ports"]}, {8000})
             self.assertEqual(installer.read_bytes(), script_before)
             self.assertEqual((app / "deploy/docker-compose.yaml").read_bytes(), compose_before)
