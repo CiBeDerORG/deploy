@@ -124,3 +124,19 @@ deploy_compose_optional_ports() {
         docker compose -f "$base" -f "$override" "${args[@]}"
     fi
 }
+
+# 返回当前运行容器使用的镜像引用。即使标签已被别的更新覆盖，也拒绝隐式换镜像。
+# 验证项目、服务、部署路径、固定 Compose 文件及实际镜像 ID；不拉取、不构建。
+deploy_existing_service_image() {
+    local app_dir="$1" project="$2" service="$3" container="$4"
+    local expected="$1/deploy/docker-compose.yaml" actual id ref current
+    actual="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}|{{ index .Config.Labels "com.docker.compose.service" }}|{{ index .Config.Labels "com.docker.compose.project.working_dir" }}|{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$container")" || return 1
+    [[ "$actual" == "$project|$service|$app_dir/deploy|$expected" ||
+       "$actual" == "$project|$service|$app_dir/deploy|$expected,$app_dir/config/docker-compose.easy.yaml" ]] || { deploy_port_mapping_error '容器归属不匹配'; return 1; }
+    id="$(docker inspect -f '{{.Image}}' "$container")" || return 1
+    ref="$(docker inspect -f '{{.Config.Image}}' "$container")" || return 1
+    [[ "$id" =~ ^sha256:[0-9a-f]{64}$ && "$ref" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]*$ ]] || { deploy_port_mapping_error '已安装镜像标识无效'; return 1; }
+    current="$(docker image inspect -f '{{.Id}}' "$ref")" || return 1
+    [[ "$id" == "$current" ]] || { deploy_port_mapping_error '本地镜像标签已变化，请先完成正常更新'; return 1; }
+    printf '%s\n' "$ref"
+}

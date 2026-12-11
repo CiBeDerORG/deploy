@@ -57,3 +57,21 @@ printf '源声明驱动能力回归通过\n'
 [[ "$(deploy_compose_optional_ports base.yaml '' --env-file config.env up -d)" == 'compose --env-file config.env up -d' ]]
 [[ "$(deploy_compose_optional_ports base.yaml extra.yaml --env-file config.env up -d)" == 'compose -f base.yaml -f extra.yaml --env-file config.env up -d' ]]
 [[ "$(deploy_compose_optional_ports base.yaml extra.yaml --project-directory /app -f base.yaml up -d)" == 'compose --project-directory /app -f base.yaml -f extra.yaml up -d' ]]
+
+# 本地镜像引用必须仍指向已安装容器的 ID，不能因为镜像源或 tag 变化而换版本。
+image_id="sha256:$(printf '%064d' 1)"
+# 用固定标签单独验证公共镜像选择器。
+docker() {
+    case "$*" in
+        'inspect -f '*'.Config.Labels'*)
+            printf '%s\n' '/unused' | sed 's@/unused@demo|api|/app/deploy|/app/deploy/docker-compose.yaml@' ;;
+        'inspect -f {{.Image}} owned') printf '%s\n' "$image_id" ;;
+        'inspect -f {{.Config.Image}} owned') printf '%s\n' 'example/image:installed' ;;
+        'image inspect -f {{.Id}} example/image:installed') printf '%s\n' "$current_id" ;;
+        *) return 1 ;;
+    esac
+}
+current_id="$image_id"
+[[ "$(deploy_existing_service_image /app demo api owned)" == example/image:installed ]]
+current_id="sha256:$(printf '%064d' 2)"
+if deploy_existing_service_image /app demo api owned 2>/dev/null; then exit 1; fi

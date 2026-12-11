@@ -28,6 +28,9 @@ package:
   - source: qoder2api-hub/deploy/install.sh
     destination: qoder2api-hub/deploy/install.sh
     mode: '0755'
+  - source: qoder2api-hub/deploy/reconfigure-ports.sh
+    destination: qoder2api-hub/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: qoder2api-hub/deploy/update.sh
     destination: qoder2api-hub/deploy/update.sh
     mode: '0755'

@@ -19,6 +19,7 @@ package:
   files:
   - {source: autoglm-gui/deploy/docker-compose.yaml, destination: autoglm-gui/deploy/docker-compose.yaml}
   - {source: autoglm-gui/deploy/install.sh, destination: autoglm-gui/deploy/install.sh, mode: '0755'}
+  - {source: autoglm-gui/deploy/reconfigure-ports.sh, destination: autoglm-gui/deploy/reconfigure-ports.sh, mode: '0755'}
   - {source: autoglm-gui/deploy/update.sh, destination: autoglm-gui/deploy/update.sh, mode: '0755'}
   - {source: autoglm-gui/deploy/uninstall.sh, destination: autoglm-gui/deploy/uninstall.sh, mode: '0755'}
   - {source: autoglm-gui/config.yaml, destination: autoglm-gui/config.yaml}

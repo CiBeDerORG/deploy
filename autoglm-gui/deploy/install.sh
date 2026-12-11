@@ -6,7 +6,7 @@ umask 077
 fail() { printf 'AutoGLM-GUI：%s\n' "$*" >&2; exit 1; }
 
 MODE="${1:-install}"
-case "$MODE" in install|update|uninstall) ;; *) fail "不支持的操作：$MODE" ;; esac
+case "$MODE" in install|update|uninstall|reconfigure-ports) ;; *) fail "不支持的操作：$MODE" ;; esac
 
 DEPLOY_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 BASE_DIR="$(dirname -- "$DEPLOY_DIR")"
@@ -66,6 +66,27 @@ for octet in "${octets[@]}"; do
     (( octet <= 255 )) || fail "Web 监听地址必须为 IPv4 地址"
 done
 
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+fi
+
+if [[ "$MODE" == reconfigure-ports ]]; then
+    [[ -f "$BASE_DIR/deploy/docker-port-mapping.env" && -n "$containers" && "$containers" != *$'\n'* ]] || fail "当前应用未声明端口能力或容器不唯一"
+    for dir in "$BASE_DIR/data" "$BASE_DIR/data/autoglm" "$BASE_DIR/data/adb" "$BASE_DIR/data/logs"; do
+        [[ -d "$dir" && ! -L "$dir" ]] || fail "已有数据目录不可用"
+    done
+    DEPLOY_AUTOGLM_GUI_IMAGE="$(deploy_existing_service_image "$BASE_DIR" autoglm-gui autoglm-gui "$containers")" || exit 1
+    compose config --quiet
+    compose up -d --no-deps --no-build --pull never --wait --wait-timeout 150 autoglm-gui
+    exit 0
+fi
+
 for dir in "$BASE_DIR/data" "$BASE_DIR/data/autoglm" "$BASE_DIR/data/adb" "$BASE_DIR/data/logs"; do
     [ ! -L "$dir" ] || fail "数据目录不能是符号链接：$dir"
     mkdir -p -- "$dir"
@@ -76,15 +97,6 @@ source "$SOFTWARE_ROOT/deploy/lib/image-sources.sh"
 image_config="$SOFTWARE_ROOT/deploy/.env"
 [ -f "$image_config" ] || image_config="$ENV_FILE"
 deploy_prepare_images "$SOFTWARE_ROOT" "$image_config" DEPLOY_AUTOGLM_GUI_IMAGE
-PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
-[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
-DEPLOY_PORT_MAPPING_OVERRIDE=""
-if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
-    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
-    # shellcheck source=../../lib/docker-port-mapping.sh
-    source "$PORT_MAPPING_LIB"
-    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
-fi
 compose config --quiet
 compose pull autoglm-gui || fail "镜像拉取失败，现有容器保持原状"
 compose up -d --pull never --wait --wait-timeout 150 autoglm-gui ||
