@@ -24,6 +24,9 @@ package:
   - source: deepseek-harness/deploy/docker-compose.yaml
     destination: deepseek-harness/deploy/docker-compose.yaml
     mode: '0644'
+  - source: deepseek-harness/deploy/docker-port-mapping.env
+    destination: deepseek-harness/deploy/docker-port-mapping.env
+    mode: '0644'
   - source: deepseek-harness/deploy/versions.env
     destination: deepseek-harness/deploy/versions.env
     mode: '0644'
@@ -48,6 +51,9 @@ package:
   - source: deepseek-harness/deploy/install.sh
     destination: deepseek-harness/deploy/install.sh
     mode: '0755'
+  - source: deepseek-harness/deploy/reconfigure-ports.sh
+    destination: deepseek-harness/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: deepseek-harness/deploy/update.sh
     destination: deepseek-harness/deploy/update.sh
     mode: '0755'
@@ -71,6 +77,9 @@ package:
     mode: '0644'
   - source: lib/platform.sh
     destination: deploy/lib/platform.sh
+    mode: '0644'
+  - source: lib/docker-port-mapping.sh
+    destination: deploy/lib/docker-port-mapping.sh
     mode: '0644'
   - source: lib/app-config.sh
     destination: deploy/lib/app-config.sh

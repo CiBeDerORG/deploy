@@ -32,6 +32,9 @@ package:
   - source: opencode/deploy/install.sh
     destination: opencode/deploy/install.sh
     mode: '0755'
+  - source: opencode/deploy/reconfigure-ports.sh
+    destination: opencode/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: opencode/deploy/update.sh
     destination: opencode/deploy/update.sh
     mode: '0755'
@@ -61,6 +64,9 @@ package:
     mode: '0644'
   - source: opencode/deploy/config.secrets.example
     destination: opencode/deploy/config.secrets.example
+    mode: '0644'
+  - source: lib/docker-port-mapping.sh
+    destination: deploy/lib/docker-port-mapping.sh
     mode: '0644'
   - source: lib/app-config.sh
     destination: deploy/lib/app-config.sh
