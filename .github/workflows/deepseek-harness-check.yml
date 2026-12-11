@@ -7,6 +7,7 @@ on:
       - "tests/contracts/dsh-*.test.mjs"
       - "lib/versions.env"
       - "lib/versions.sh"
+      - "lib/docker-port-mapping.sh"
       - ".github/workflows/deepseek-harness-check.yml"
   pull_request:
     paths:
@@ -14,6 +15,7 @@ on:
       - "tests/contracts/dsh-*.test.mjs"
       - "lib/versions.env"
       - "lib/versions.sh"
+      - "lib/docker-port-mapping.sh"
       - ".github/workflows/deepseek-harness-check.yml"
   workflow_dispatch:
 
@@ -57,7 +59,7 @@ jobs:
           work="$RUNNER_TEMP/dsh-private-project"
           sudo install -d -m 0700 "$work" "$root/deepseek-harness/config"
           sudo touch "$work/existing-file"
-          printf 'DSH_BIND_IP="0.0.0.0"\nDSH_WORK_DIR="%s"\n' "$work" | sudo tee "$root/deepseek-harness/config/.env" >/dev/null
+          printf 'DSH_BIND_IP="0.0.0.0"\nDSH_WORK_DIR="%s"\nEASY_DOCKER_EXTRA_PORTS="18000-18002,18004"\n' "$work" | sudo tee "$root/deepseek-harness/config/.env" >/dev/null
           sudo chmod 0600 "$root/deepseek-harness/config/.env"
           sudo env SOFTWARE_ROOT="$root" bash deploy.sh deepseek-harness install
           test "$(sudo stat -c '%u:%g' "$work")" = 0:0
@@ -68,6 +70,10 @@ jobs:
           sudo bash "$root/deepseek-harness/deploy/get-install-result.sh" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["auth"]["state"]=="pending_setup" and r["auth"]["setup_token"]'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/api/protected)" = 401
           test "$(docker inspect -f '{{(index (index .NetworkSettings.Ports "3080/tcp") 0).HostIp}}' deepseek-harness)" = 0.0.0.0
+          # 校验真实 Docker 端口一对一映射，原 WebUI 端口同时保留。
+          docker inspect -f '{{json .NetworkSettings.Ports}}' deepseek-harness | python3 -c 'import json,sys; ports=json.load(sys.stdin); assert all(any(x["HostIp"]=="0.0.0.0" and x["HostPort"]==str(p) for x in (ports.get(str(p)+"/tcp") or [])) for p in (3080,18000,18001,18002,18004)); assert not ports.get("18003/tcp")'
+          docker exec -d deepseek-harness node -e 'require("node:http").createServer((req,res)=>res.end("easy-port-check")).listen(18000,"0.0.0.0")'
+          test "$(curl --noproxy '*' --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18000)" = easy-port-check
           host_ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if($i=="src") {print $(i+1); exit}}')"
           test -n "$host_ip"
           test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "http://$host_ip:3080/dsh-webui-auth/login")" = 200
