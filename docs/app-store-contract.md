@@ -207,6 +207,8 @@ PORT_MAPPING_RESERVED_KEYS=DSH_PORT
 
 AutoGLM-GUI、Mihomo、OpenCode、Portainer、Qoder2API Hub、Sub2API 已一次性接入公共端口映射模块的安装/更新入口；缺省没有能力声明，不新增监听端口。开启时在源中新增 port_ranges 字段、生成默认模板，并将固定 docker-port-mapping.env 加入安装包。没有绑定 IPv4 字段的应用需在源配置中新增一个，仅作为额外端口的绑定地址。卸载按已有 Compose 项目执行 down，不要求有效的额外端口配置。
 
-EasyTier 使用 host 网络，不使用 Docker published ports。EasyNetTopo 自身使用受保护的自更新链路，暂不开放额外端口编辑。本阶段新增适配仅保证安装/更新路径；已安装配置即时编辑仍要求应用实现 reconfigure-ports.sh，当前仅 DSH 已接入。
+EasyTier 使用 host 网络，不使用 Docker published ports。EasyNetTopo 自身使用受保护的自更新链路，暂不开放额外端口编辑。七个桥接应用已预置 reconfigure-ports.sh。启用能力后即可进行即时编辑，不重新拉取或构建镜像。Sub2API 仅支持业务服务 sub2api 的即时编辑，不修改数据库与 Redis 的容器；其他应用仅支持自身业务服务。未声明可编辑范围字段时 Agent 不展示端口编辑。
 
 契约测试在隔离目录中复制 AutoGLM-GUI，仅增加源配置、声明及包清单，保持安装脚本和原始 Compose 字节不变；检查开启及清空范围的 Compose 命令，并在 CI 中用真实 Docker Compose config 验证最终合并端口。该测试不拉取或启动 AutoGLM 镜像。
+
+即时编辑通过现有容器标签及实际镜像 ID 核验当前本地镜像，镜像引用已变化时拒绝隐式升级。保留已配置凭据和工作目录，不运行首次初始化。Agent 在配置写入之前探测目标 IPv4 的新增 TCP 端口；宿主机进程占用、地址不可用或权限不足会阻止变更，现有自有映射跳过探测。该预检不能消除释放探测端口后的竞争，最终仍以 Docker 启动为准。

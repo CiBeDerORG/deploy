@@ -33,6 +33,7 @@ class EasyNetTopoSub2APITests(unittest.TestCase):
             "sub2api/deploy/docker-compose.yaml",
             "sub2api/deploy/install.sh",
             "sub2api/deploy/update.sh",
+            "sub2api/deploy/reconfigure-ports.sh",
             "sub2api/deploy/uninstall.sh",
             "sub2api/deploy/lib.sh",
             "deploy/lib/versions.env",

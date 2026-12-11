@@ -2,7 +2,7 @@
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -Eeuo pipefail
 MODE="${1:-install}"
-case "$MODE" in install|update) ;; *) echo "仅支持 install/update" >&2; exit 1 ;; esac
+case "$MODE" in install|update|reconfigure-ports) ;; *) echo "仅支持 install/update" >&2; exit 1 ;; esac
 DEPLOY_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd -- "$DEPLOY_DIR/.." && pwd)"
 SOFTWARE_ROOT="$(cd -- "$BASE_DIR/.." && pwd)"
@@ -18,7 +18,11 @@ SUB2API_BIND_IP="${SUB2API_BIND_IP:-0.0.0.0}"
 validate_port SUB2API_HTTP_PORT "$SUB2API_HTTP_PORT"
 validate_ipv4 SUB2API_BIND_IP "$SUB2API_BIND_IP"
 for key in SUB2API_POSTGRES_PASSWORD SUB2API_REDIS_PASSWORD SUB2API_JWT_SECRET SUB2API_TOTP_ENCRYPTION_KEY; do
-    ensure_hex_secret "$key"
+    if [[ "$MODE" == reconfigure-ports ]]; then
+        [[ -n "${!key:-}" ]] || fail "已有认证配置不可用：$key"
+    else
+        ensure_hex_secret "$key"
+    fi
 done
 # Upstream AutoSetupFromEnv independently generates an omitted admin email
 # or password. Do not impose an extra "both-or-neither" wrapper requirement.
@@ -35,7 +39,13 @@ if [ "$MODE" = update ]; then
     docker container inspect sub2api >/dev/null 2>&1 || fail "找不到现有 Sub2API，请先安装"
     [ -d "$BASE_DIR/data/postgres" ] || fail "PostgreSQL 数据目录缺失，已中止，防止意外初始化新数据库"
 fi
-install -d -m 0700 "$BASE_DIR/data" "$BASE_DIR/data/app" "$BASE_DIR/data/postgres" "$BASE_DIR/data/redis"
+if [[ "$MODE" == reconfigure-ports ]]; then
+    for dir in "$BASE_DIR/data" "$BASE_DIR/data/app" "$BASE_DIR/data/postgres" "$BASE_DIR/data/redis"; do
+        [[ -d "$dir" && ! -L "$dir" ]] || fail "已有持久化目录不可用"
+    done
+else
+    install -d -m 0700 "$BASE_DIR/data" "$BASE_DIR/data/app" "$BASE_DIR/data/postgres" "$BASE_DIR/data/redis"
+fi
 IMAGE_SOURCES_LIB="$SOFTWARE_ROOT/deploy/lib/image-sources.sh"
 [ -f "$IMAGE_SOURCES_LIB" ] || IMAGE_SOURCES_LIB="$SOFTWARE_ROOT/lib/image-sources.sh"
 [ -f "$IMAGE_SOURCES_LIB" ] || fail "镜像源公共脚本不存在，请通过 deploy.sh 同步部署文件。"
@@ -48,8 +58,10 @@ DEPLOY_SUB2API_POSTGRES_IMAGE="$SUB2API_POSTGRES_IMAGE"
 DEPLOY_SUB2API_REDIS_IMAGE="$SUB2API_REDIS_IMAGE"
 IMAGE_CONFIG_FILE="$SOFTWARE_ROOT/deploy/.env"
 [ -f "$IMAGE_CONFIG_FILE" ] || IMAGE_CONFIG_FILE="$ENV_FILE"
-deploy_prepare_images "$SOFTWARE_ROOT" "$IMAGE_CONFIG_FILE" \
-    DEPLOY_SUB2API_IMAGE DEPLOY_SUB2API_POSTGRES_IMAGE DEPLOY_SUB2API_REDIS_IMAGE
+if [[ "$MODE" != reconfigure-ports ]]; then
+    deploy_prepare_images "$SOFTWARE_ROOT" "$IMAGE_CONFIG_FILE" \
+        DEPLOY_SUB2API_IMAGE DEPLOY_SUB2API_POSTGRES_IMAGE DEPLOY_SUB2API_REDIS_IMAGE
+fi
 
 cd "$DEPLOY_DIR"
 PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
@@ -68,6 +80,19 @@ compose() {
         docker compose -f "$DEPLOY_DIR/docker-compose.yaml" "$@"
     fi
 }
+if [[ "$MODE" == reconfigure-ports ]]; then
+    [[ "${DEPLOY_PORT_MAPPING_SERVICE:-}" == sub2api ]] || fail "即时端口编辑只支持 Sub2API 业务服务，不允许数据库或 Redis"
+    DEPLOY_SUB2API_IMAGE="$(deploy_existing_service_image "$BASE_DIR" sub2api sub2api sub2api)" || exit 1
+    DEPLOY_SUB2API_POSTGRES_IMAGE="$(deploy_existing_service_image "$BASE_DIR" sub2api postgres sub2api-postgres)" || exit 1
+    DEPLOY_SUB2API_REDIS_IMAGE="$(deploy_existing_service_image "$BASE_DIR" sub2api redis sub2api-redis)" || exit 1
+    export DEPLOY_SUB2API_IMAGE DEPLOY_SUB2API_POSTGRES_IMAGE DEPLOY_SUB2API_REDIS_IMAGE
+    for dependency in sub2api-postgres sub2api-redis; do
+        [[ "$(docker inspect -f '{{.State.Health.Status}}' "$dependency")" == healthy ]] || fail "现有依赖服务未健康"
+    done
+    compose config --quiet
+    compose up -d --no-deps --no-build --pull never --wait --wait-timeout 180 sub2api
+    exit 0
+fi
 compose config --quiet || fail "Compose 配置校验失败"
 compose pull
 echo "正在${MODE} Sub2API、PostgreSQL 和 Redis..."

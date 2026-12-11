@@ -26,6 +26,9 @@ package:
   - source: mihomo/deploy/install.sh
     destination: mihomo/deploy/install.sh
     mode: '0755'
+  - source: mihomo/deploy/reconfigure-ports.sh
+    destination: mihomo/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: mihomo/deploy/update.sh
     destination: mihomo/deploy/update.sh
     mode: '0755'
