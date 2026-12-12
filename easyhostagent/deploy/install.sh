@@ -54,13 +54,12 @@ agent_collect_process_tree() {
 
 agent_find_lock_owner() {
     local fd pid
-    # lslocks 的 FLOCK PID 在不同内核/版本上可能指向 flock 子进程。
-    # 直接扫描打开了同一 inode 的 /proc FD，定位真正持有脚本 FD 的 Bash 进程。
+    # 直接扫描打开同一锁文件 inode 的 /proc FD，定位真正持有锁的安装脚本 Bash 进程。
     for fd in /proc/[0-9]*/fd/*; do
         [[ -e "$fd" ]] || continue
         [[ "$fd" -ef "$lock_path" ]] || continue
-        pid="\${fd#/proc/}"
-        pid="\${pid%%/*}"
+        pid="${fd#/proc/}"
+        pid="${pid%%/*}"
         [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
         if [[ -r "/proc/$pid/cmdline" ]] &&
             tr '\0' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
