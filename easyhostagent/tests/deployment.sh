@@ -105,7 +105,7 @@ test "$(cat "$persisted")" = persisted-identity
 # 强制更新必须抢占旧的官方安装进程；普通更新仍保持互斥并拒绝并发。
 lock_path="$SOFTWARE_ROOT/deploy/state/easyhostagent.lock"
 holder_pid_file="$tmp/easyhostagent-lock-holder.pid"
-bash -c 'exec 8>"$1"; flock -n 8; printf "%s\\n" "$" > "$2"; sleep 60' \
+bash -c 'exec 8>"$1"; flock -n 8; printf "%s\n" "$BASHPID" > "$2"; sleep 60' \
     "$SOFTWARE_ROOT/easyhostagent/deploy/install.sh" "$lock_path" "$holder_pid_file" &
 holder_pid=$!
 for _ in {1..50}; do
