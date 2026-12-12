@@ -53,16 +53,14 @@ agent_collect_process_tree() {
 }
 
 agent_find_lock_owner() {
-    local fd pid
-    # 直接扫描打开同一锁文件 inode 的 /proc FD，定位真正持有锁的安装脚本 Bash 进程。
-    for fd in /proc/[0-9]*/fd/*; do
-        [[ -e "$fd" ]] || continue
-        [[ "$fd" -ef "$lock_path" ]] || continue
-        pid="${fd#/proc/}"
-        pid="${pid%%/*}"
+    local proc pid
+    # 锁文件只由本安装脚本持有；扫描进程参数定位旧安装脚本，再终止它的进程树。
+    for proc in /proc/[0-9]*/cmdline; do
+        [[ -r "$proc" ]] || continue
+        pid="\${proc#/proc/}"
+        pid="\${pid%/cmdline}"
         [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
-        if [[ -r "/proc/$pid/cmdline" ]] &&
-            tr '\0' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
+        if tr '\0' '\n' < "$proc" | grep -Fxq "$HERE/install.sh"; then
             LOCK_OWNER_PID="$pid"
             return 0
         fi
