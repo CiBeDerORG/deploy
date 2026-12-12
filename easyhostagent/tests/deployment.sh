@@ -102,22 +102,35 @@ grep -Fxq "EASYHOSTAGENT_APP_GRANTS=$legacy_grant" "$native"
 test "$(grep -c '^EASYHOSTAGENT_APP_GRANTS=' "$native")" -eq 1
 test "$(cat "$persisted")" = persisted-identity
 
-# 强制更新必须抢占旧的官方安装进程；普通更新仍保持互斥并拒绝并发。
+# 强制更新必须抢占真实运行的官方安装脚本；普通更新仍保持互斥并拒绝并发。
 lock_path="$SOFTWARE_ROOT/deploy/state/easyhostagent.lock"
-holder_pid_file="$tmp/easyhostagent-lock-holder.pid"
-bash -c 'exec 8>"$1"; flock -n 8; printf "%s\n" "$BASHPID" > "$2"; sleep 60' \
-    "$SOFTWARE_ROOT/easyhostagent/deploy/install.sh" "$lock_path" "$holder_pid_file" &
+fake_bin="$tmp/fake-bin"
+mkdir -p "$fake_bin"
+cat > "$fake_bin/flock" <<'EOF_FLOCK'
+#!/usr/bin/env bash
+/usr/bin/flock "$@"
+status=$?
+if [[ "$status" -eq 0 && "${EASYHOSTAGENT_TEST_HOLD_FLOCK:-}" == 1 ]]; then
+    sleep 60
+fi
+exit "$status"
+EOF_FLOCK
+chmod 0755 "$fake_bin/flock"
+PATH="$fake_bin:$PATH" EASYHOSTAGENT_TEST_HOLD_FLOCK=1 \
+    bash "$SOFTWARE_ROOT/easyhostagent/deploy/install.sh" update > "$tmp/lock-holder.log" 2>&1 &
 holder_pid=$!
 for _ in {1..50}; do
-    [[ -s "$holder_pid_file" ]] && break
+    if ! /usr/bin/flock -n "$lock_path" -c true; then break; fi
     sleep 0.1
 done
-test -s "$holder_pid_file"
-if bash deploy.sh easyhostagent update > "$tmp/locked-update.log" 2>&1; then
+if /usr/bin/flock -n "$lock_path" -c true; then
+    echo "测试安装进程未能持有更新锁" >&2; exit 1
+fi
+if PATH="$fake_bin:$PATH" bash deploy.sh easyhostagent update > "$tmp/locked-update.log" 2>&1; then
     echo "普通更新不应抢占正在运行的安装任务" >&2; exit 1
 fi
 grep -Fq '已有 EasyHostAgent 安装或更新正在运行' "$tmp/locked-update.log"
-bash deploy.sh easyhostagent force-update > "$tmp/force-update.log" 2>&1 || {
+PATH="$fake_bin:$PATH" bash deploy.sh easyhostagent force-update > "$tmp/force-update.log" 2>&1 || {
     cat "$tmp/force-update.log"; exit 1;
 }
 wait "$holder_pid" 2>/dev/null || true
