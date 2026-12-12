@@ -19,8 +19,84 @@ agent_load_env "$SOFTWARE_ROOT/deploy/.env"
 agent_validate_env
 command -v flock >/dev/null || agent_fail "缺少 flock"
 mkdir -p "$SOFTWARE_ROOT/deploy/state"
+
+agent_stop_previous_update_job() {
+    [[ "$mode" == force-update && -z "${EASYHOSTAGENT_STAGING_ROOT:-}" ]] || return 0
+    # 当前若正是 systemd 自更新服务，不能停止自己；调用端已经负责停止旧任务。
+    if [[ -r /proc/self/cgroup ]] && grep -Fq 'easyhostagent-self-update.service' /proc/self/cgroup; then
+        return 0
+    fi
+    command -v systemctl >/dev/null 2>&1 || return 0
+    local unit
+    for unit in easyhostagent-self-update.timer easyhostagent-self-update.service; do
+        if systemctl is-active --quiet "$unit"; then
+            systemctl stop "$unit" || agent_fail "无法停止旧更新任务 $unit；未启动本次强制更新"
+        fi
+    done
+    systemctl reset-failed easyhostagent-self-update.timer easyhostagent-self-update.service >/dev/null 2>&1 || true
+}
+
+agent_collect_process_tree() {
+    local parent child index=0
+    local -a pending=("$1")
+    local -A seen=()
+    while (( index < ${#pending[@]} )); do
+        parent="${pending[index]}"
+        ((index+=1))
+        [[ ${seen[$parent]+yes} ]] && continue
+        seen[$parent]=1
+        printf '%s\\n' "$parent"
+        while IFS= read -r child; do
+            [[ "$child" =~ ^[0-9]+$ && ! ${seen[$child]+yes} ]] && pending+=("$child")
+        done < <(ps -o pid= --ppid "$parent" 2>/dev/null || true)
+    done
+}
+
+agent_acquire_update_lock() {
+    if flock -n 8; then
+        return 0
+    fi
+    [[ "$mode" == force-update ]] || agent_fail "已有 EasyHostAgent 安装或更新正在运行"
+    command -v lslocks >/dev/null 2>&1 || agent_fail "强制更新无法识别旧锁持有进程（缺少 lslocks）；未终止任何进程"
+    local lock_path="$SOFTWARE_ROOT/deploy/state/easyhostagent.lock"
+    local owner_pid
+    owner_pid="$(lslocks --noheadings --raw --output PID,PATH 2>/dev/null | awk -v path="$lock_path" '$2 == path { print $1; exit }')"
+    if [[ ! "$owner_pid" =~ ^[1-9][0-9]*$ ]]; then
+        for _ in {1..30}; do
+            flock -n 8 && return 0
+            sleep 0.1
+        done
+        agent_fail "强制更新无法安全识别旧锁持有进程；未删除锁文件，也未启动并发更新"
+    fi
+    [[ "$owner_pid" != "$" && -r "/proc/$owner_pid/cmdline" ]] ||
+        agent_fail "强制更新发现无效的旧锁持有 PID：$owner_pid"
+    if ! tr '\\0' '\\n' < "/proc/$owner_pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
+        agent_fail "更新锁由非 EasyHostAgent 安装脚本进程持有（PID $owner_pid）；为避免误杀未解除锁"
+    fi
+
+    local -a process_tree=()
+    mapfile -t process_tree < <(agent_collect_process_tree "$owner_pid")
+    # 只终止已确认的官方安装脚本进程树；不删除锁文件，不触碰其他应用进程。
+    for pid in "${process_tree[@]}"; do
+        kill -TERM "$pid" 2>/dev/null || true
+    done
+    for _ in {1..50}; do
+        flock -n 8 && return 0
+        sleep 0.1
+    done
+    for pid in "${process_tree[@]}"; do
+        kill -KILL "$pid" 2>/dev/null || true
+    done
+    for _ in {1..30}; do
+        flock -n 8 && return 0
+        sleep 0.1
+    done
+    agent_fail "旧更新进程已终止，但内核锁仍未释放；本次强制更新已停止，未并发安装"
+}
+
+agent_stop_previous_update_job
 exec 8>"$SOFTWARE_ROOT/deploy/state/easyhostagent.lock"
-flock -n 8 || agent_fail "已有 EasyHostAgent 安装或更新正在运行"
+agent_acquire_update_lock
 
 staging="${EASYHOSTAGENT_STAGING_ROOT:-}"
 test_binary="${EASYHOSTAGENT_TEST_BINARY:-}"
