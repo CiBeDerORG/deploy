@@ -178,3 +178,37 @@ macOS Apple Silicon 主机使用当前登录用户的 Docker Desktop，不以 ro
 - 目前应用清单中的五个 Docker Compose 应用声明支持 macOS ARM64；需先启动 Docker Desktop 并确认当前用户可以运行 `docker info` 与 `docker compose version`。
 
 应用数据卷与配置的保留策略仍以各应用原有 `uninstall.sh` 为准；不会因 macOS 适配额外删除卷或数据。
+
+## Docker 自定义端口映射（通用字段与公共执行层）
+
+已接入公共端口映射模块的应用，可在 config.yaml 声明可选 `port_ranges` 字段 `EASY_DOCKER_EXTRA_PORTS`。EasyNetTopo 根据字段类型渲染多段起止端口组件，Agent 独立校验区间和清单中固定 TCP 端口冲突。该类型是 v2 扩展，使用前需升级两个 Easy 项目。沿用现有通用安装表单、配置权限和 .env 持久化，无需按应用 ID 注册字段。空字符串不增加映射，单个端口或连续范围使用逗号分隔，如 3000,18000-18049。第一阶段仅支持 TCP、同端口映射、继承应用绑定 IPv4、最多 100 个端口。
+
+运行能力由应用源的固定文件 `deploy/docker-port-mapping.env` 声明，不在 EasyNetTopo 或 Agent 中按应用名注册。例如：
+
+```dotenv
+PORT_MAPPING_SERVICE=deepseek-harness
+PORT_MAPPING_CONFIG_KEY=EASY_DOCKER_EXTRA_PORTS
+PORT_MAPPING_BIND_ADDRESS_KEY=DSH_BIND_IP
+PORT_MAPPING_RESERVED_PORTS=3080
+PORT_MAPPING_RESERVED_KEYS=DSH_PORT
+```
+
+`PORT_MAPPING_RESERVED_PORTS` 为清单所有 TCP 容器端口（升序去重），`PORT_MAPPING_RESERVED_KEYS` 为对应宿主端口配置键（字典序去重）。维护工具强制核对 Compose 服务、网络模式、字段类型、全部已有端口及保留字段，并要求声明文件和公共模块列入安装包。应用生命周期入口一次性接入 `deploy_prepare_port_mapping "$BASE_DIR"` 和 `deploy_compose_with_ports` 后，只需修改源的配置定义及能力声明即可启用或关闭；公共脚本按字面读取声明，不执行文本。源移除端口字段时不再使用宿主遗留的声明或配置值。生成的 docker-compose.easy.yaml 不提交 Git，不能覆盖原始 Compose 文件。空配置不加载旧覆盖文件。已明确指定 -f 的历史应用需要一次性接入公共函数；不能仅新增字段就声称未接入的应用已支持。安装包必须包含公共模块。Linux/fnOS 和 macOS 仍沿用现有部署入口。
+
+额外端口不自动获得应用 WebUI 的认证，也不自动开放防火墙。公共模块拒绝重复、倒置、越界及应用保留端口；其他容器或宿主机的真实端口冲突由 Docker 启动结果最终判定。配置变更需通过现有容器重建流程生效。原始应用数据和凭据的保留规则不变。
+
+本阶段 DeepSeek Harness 为首个接入应用。当前以固定源能力文件作为声明入口，不额外引入顶层 capabilities 节点；宿主其他应用端口预检和已安装服务配置编辑尚待实现；未接入公共 Compose 执行入口的历史应用不会自动获得实际映射。
+
+### 已安装端口配置编辑
+
+可选固定入口 `deploy/reconfigure-ports.sh` 须在应用包中以 0755 声明。它只能应用已保存的端口配置，使用已安装本地镜像和既有数据/工作目录，不允许拉取或构建镜像。Agent 使用安装记录对应的固定包验证脚本和配置，编辑仅限可写的 `port_ranges` 字段，不传递密钥。失败时由 Agent 尝试恢复原配置及容器。旧安装先正常更新至包含入口的版本，再进行端口配置编辑。DSH 为首个接入应用。
+
+### 既有桥接网络应用公共入口
+
+AutoGLM-GUI、Mihomo、OpenCode、Portainer、Qoder2API Hub、Sub2API 已一次性接入公共端口映射模块的安装/更新入口；缺省没有能力声明，不新增监听端口。开启时在源中新增 port_ranges 字段、生成默认模板，并将固定 docker-port-mapping.env 加入安装包。没有绑定 IPv4 字段的应用需在源配置中新增一个，仅作为额外端口的绑定地址。卸载按已有 Compose 项目执行 down，不要求有效的额外端口配置。
+
+EasyTier 使用 host 网络，不使用 Docker published ports。EasyNetTopo 自身使用受保护的自更新链路，暂不开放额外端口编辑。七个桥接应用已预置 reconfigure-ports.sh。启用能力后即可进行即时编辑，不重新拉取或构建镜像。Sub2API 仅支持业务服务 sub2api 的即时编辑，不修改数据库与 Redis 的容器；其他应用仅支持自身业务服务。未声明可编辑范围字段时 Agent 不展示端口编辑。
+
+契约测试在隔离目录中复制 AutoGLM-GUI，仅增加源配置、声明及包清单，保持安装脚本和原始 Compose 字节不变；检查开启及清空范围的 Compose 命令，并在 CI 中用真实 Docker Compose config 验证最终合并端口。该测试不拉取或启动 AutoGLM 镜像。
+
+即时编辑通过现有容器标签及实际镜像 ID 核验当前本地镜像，镜像引用已变化时拒绝隐式升级。保留已配置凭据和工作目录，不运行首次初始化。Agent 在配置写入之前探测目标 IPv4 的新增 TCP 端口；宿主机进程占用、地址不可用或权限不足会阻止变更，现有自有映射跳过探测。该预检不能消除释放探测端口后的竞争，最终仍以 Docker 启动为准。

@@ -19,6 +19,7 @@ package:
   files:
   - {source: autoglm-gui/deploy/docker-compose.yaml, destination: autoglm-gui/deploy/docker-compose.yaml}
   - {source: autoglm-gui/deploy/install.sh, destination: autoglm-gui/deploy/install.sh, mode: '0755'}
+  - {source: autoglm-gui/deploy/reconfigure-ports.sh, destination: autoglm-gui/deploy/reconfigure-ports.sh, mode: '0755'}
   - {source: autoglm-gui/deploy/update.sh, destination: autoglm-gui/deploy/update.sh, mode: '0755'}
   - {source: autoglm-gui/deploy/uninstall.sh, destination: autoglm-gui/deploy/uninstall.sh, mode: '0755'}
   - {source: autoglm-gui/config.yaml, destination: autoglm-gui/config.yaml}
@@ -27,6 +28,7 @@ package:
   - {source: autoglm-gui/deploy/config.secrets.example, destination: autoglm-gui/deploy/config.secrets.example}
   - {source: lib/platform.sh, destination: deploy/lib/platform.sh}
   - {source: lib/app-config.sh, destination: deploy/lib/app-config.sh}
+  - {source: lib/docker-port-mapping.sh, destination: deploy/lib/docker-port-mapping.sh}
   - {source: lib/image-sources.sh, destination: deploy/lib/image-sources.sh}
   - {source: lib/versions.sh, destination: deploy/lib/versions.sh}
   - {source: lib/versions.env, destination: deploy/lib/versions.env}

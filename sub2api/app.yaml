@@ -26,6 +26,9 @@ package:
   - source: sub2api/deploy/install.sh
     destination: sub2api/deploy/install.sh
     mode: '0755'
+  - source: sub2api/deploy/reconfigure-ports.sh
+    destination: sub2api/deploy/reconfigure-ports.sh
+    mode: '0755'
   - source: sub2api/deploy/update.sh
     destination: sub2api/deploy/update.sh
     mode: '0755'
@@ -55,6 +58,9 @@ package:
     mode: '0644'
   - source: sub2api/deploy/config.secrets.example
     destination: sub2api/deploy/config.secrets.example
+    mode: '0644'
+  - source: lib/docker-port-mapping.sh
+    destination: deploy/lib/docker-port-mapping.sh
     mode: '0644'
   - source: lib/app-config.sh
     destination: deploy/lib/app-config.sh

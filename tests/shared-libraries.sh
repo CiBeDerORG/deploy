@@ -10,7 +10,7 @@ source "$repo/deploy.sh" help >/dev/null
 ROOT_DIR="$temp/source"
 mkdir -p "$ROOT_DIR" "$GLOBAL_ENV_DIR/lib"
 cp -a "$repo/lib" "$ROOT_DIR/lib"
-modules=(image-sources.sh release-sources.sh source-migration.sh app-config.sh platform.sh versions.sh versions.env)
+modules=(image-sources.sh release-sources.sh source-migration.sh app-config.sh docker-port-mapping.sh platform.sh versions.sh versions.env)
 
 # 预装旧版本，并保留一个共享目录下的本地文件。
 for module in "${modules[@]}"; do printf '旧版 %s\n' "$module" > "$GLOBAL_ENV_DIR/lib/$module"; done

@@ -3,6 +3,8 @@
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd -- "$HERE/.." && pwd)"
 SOFTWARE_ROOT="$(cd -- "$BASE_DIR/.." && pwd)"
+EXTRA_COMPOSE="$BASE_DIR/config/docker-compose.easy.yaml"
+ACTIVE_EXTRA_COMPOSE=""
 fail() { printf 'DSH 错误：%s\n' "$*" >&2; exit 1; }
 check_owner() {
   local work project config
@@ -10,7 +12,7 @@ check_owner() {
     work="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' deepseek-harness)"
     project="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' deepseek-harness)"
     config="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' deepseek-harness)"
-    [[ "$project" == deepseek-harness && "$work" == "$HERE" && "$config" == "$HERE/docker-compose.yaml" ]] || fail '同名容器不属于本部署，拒绝操作'
+    [[ "$project" == deepseek-harness && "$work" == "$HERE" && ( "$config" == "$HERE/docker-compose.yaml" || "$config" == "$HERE/docker-compose.yaml,$EXTRA_COMPOSE" ) ]] || fail '同名容器不属于本部署，拒绝操作'
   fi
 }
 valid_ip() {
@@ -92,10 +94,13 @@ prepare_runtime() {
   # shellcheck source=../../lib/app-config.sh
   source "$lib/app-config.sh"
   deploy_load_app_config "$SOFTWARE_ROOT" deepseek-harness || exit 1
+  source "$lib/docker-port-mapping.sh"
   load_dsh_versions
   command -v docker >/dev/null && docker compose version >/dev/null || fail '需要 Docker 和 Compose v2'
   valid_ip "${DSH_BIND_IP:-}" || fail 'DSH_BIND_IP 必须为有效 IPv4 地址（支持 0.0.0.0）'
   [[ "${DSH_PORT:-}" =~ ^[1-9][0-9]{0,4}$ ]] && (( DSH_PORT <= 65535 )) || fail 'DSH_PORT 无效'
+  deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+  ACTIVE_EXTRA_COMPOSE="$DEPLOY_PORT_MAPPING_OVERRIDE"
   # 旧配置可能保留已废弃字段，绝不直接信任它们作为运行身份。
   # 卸载只需要解析 Compose 配置；安装阶段另行计算实际运行身份。
   export DSH_RUN_UID=1000 DSH_RUN_GID=1000
@@ -238,4 +243,4 @@ verify_directory_permissions() {
   grant_workspace_access
   probe_directory /workspace || fail '自动授权后工作目录仍无法读写，请核对文件系统及 Docker 挂载权限'
 }
-compose() { docker compose -p deepseek-harness -f "$HERE/docker-compose.yaml" "$@"; }
+compose() { deploy_compose_with_ports deepseek-harness "$HERE/docker-compose.yaml" "$ACTIVE_EXTRA_COMPOSE" "$@"; }

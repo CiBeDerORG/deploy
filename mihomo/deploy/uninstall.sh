@@ -14,7 +14,7 @@ if docker inspect mihomo >/dev/null 2>&1; then
   work="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' mihomo)"
   project="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' mihomo)"
   config="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' mihomo)"
-  [[ "$project" == mihomo && "$work" == "$HERE" && "$config" == "$HERE/docker-compose.yaml" ]] ||
+  [[ "$project" == mihomo && "$work" == "$HERE" && ( "$config" == "$HERE/docker-compose.yaml" || "$config" == "$HERE/docker-compose.yaml,$BASE_DIR/config/docker-compose.easy.yaml" ) ]] ||
     { echo "同名 Mihomo 容器不属于当前部署目录，拒绝卸载" >&2; exit 1; }
 fi
 docker compose -p mihomo -f "$HERE/docker-compose.yaml" down

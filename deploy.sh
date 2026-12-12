@@ -557,7 +557,7 @@ resolve_task() {
 
 sync_shared_libraries() (
     local target_dir="$GLOBAL_ENV_DIR/lib" module source_file target_file stage i
-    local -a modules=(image-sources.sh release-sources.sh source-migration.sh app-config.sh platform.sh versions.sh versions.env)
+    local -a modules=(image-sources.sh release-sources.sh source-migration.sh app-config.sh docker-port-mapping.sh platform.sh versions.sh versions.env)
     local -a published=()
     local -A changes=()
     # 整套输入和目标先检查完，再写运行目录。

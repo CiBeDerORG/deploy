@@ -2,7 +2,7 @@
 # Fresh MetaCubeXD All-in-One installer. Legacy files are migration inputs only.
 set -Eeuo pipefail
 MODE="${1:-install}"
-case "$MODE" in install|update) ;; *) printf '用法：install.sh [install|update]\n' >&2; exit 2 ;; esac
+case "$MODE" in install|update|reconfigure-ports) ;; *) printf '用法：install.sh [install|update]\n' >&2; exit 2 ;; esac
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 MODULE="$(cd -- "$HERE/.." && pwd)"
 ROOT="$(cd -- "$MODULE/.." && pwd)"
@@ -45,8 +45,12 @@ if [ "$MODE" = update ]; then
     docker container inspect mihomo >/dev/null 2>&1 ||
         die "尚无已安装的 Mihomo 容器，请先运行 sudo bash deploy.sh mihomo"
 fi
-secret_when_blank MIHOMO_API_SECRET     # Existing configured value is left untouched.
-secret_when_blank MIHOMO_CONTROL_TOKEN  # Separate official control-agent credential.
+if [[ "$MODE" == reconfigure-ports ]]; then
+    [[ -n "${MIHOMO_API_SECRET:-}" && -n "${MIHOMO_CONTROL_TOKEN:-}" ]] || die "已有认证配置不可用"
+else
+    secret_when_blank MIHOMO_API_SECRET
+    secret_when_blank MIHOMO_CONTROL_TOKEN
+fi
 export MIHOMO_MIXED_PORT MIHOMO_API_PORT MIHOMO_CORE_API_PORT
 export MIHOMO_PROXY_BIND_IP MIHOMO_API_BIND_IP MIHOMO_CORE_API_BIND_IP
 export MIHOMO_API_SECRET MIHOMO_CONTROL_TOKEN TZ
@@ -61,11 +65,34 @@ deploy_load_versions "$SOFTWARE_ROOT" || exit 1
 DEPLOY_MIHOMO_IMAGE="$MIHOMO_IMAGE"
 IMAGE_CONFIG_FILE="$ROOT/deploy/.env"
 [ -f "$IMAGE_CONFIG_FILE" ] || IMAGE_CONFIG_FILE="$ENV_FILE"
-deploy_prepare_images "$ROOT" "$IMAGE_CONFIG_FILE" DEPLOY_MIHOMO_IMAGE
-
-bash "$HERE/proxy-network.sh" ensure
+if [[ "$MODE" != reconfigure-ports ]]; then
+    deploy_prepare_images "$ROOT" "$IMAGE_CONFIG_FILE" DEPLOY_MIHOMO_IMAGE
+    bash "$HERE/proxy-network.sh" ensure
+fi
 cd "$HERE"
-compose() { docker compose -f "$HERE/docker-compose.yaml" "$@"; }
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$MODULE/deploy/docker-port-mapping.env" || -L "$MODULE/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$MODULE" || exit 1
+fi
+compose() {
+    if [[ -n "${DEPLOY_PORT_MAPPING_OVERRIDE:-}" ]]; then
+        deploy_compose_optional_ports "$HERE/docker-compose.yaml" "$DEPLOY_PORT_MAPPING_OVERRIDE" -f "$HERE/docker-compose.yaml" "$@"
+    else
+        docker compose -f "$HERE/docker-compose.yaml" "$@"
+    fi
+}
+if [[ "$MODE" == reconfigure-ports ]]; then
+    [[ "${DEPLOY_PORT_MAPPING_SERVICE:-}" == mihomo && -d "$MODULE/data/all-in-one" && ! -L "$MODULE/data/all-in-one" && -f "$MODULE/data/all-in-one/active.yaml" ]] || die "端口声明或已有 Profile 不可用"
+    DEPLOY_MIHOMO_IMAGE="$(deploy_existing_service_image "$MODULE" mihomo mihomo mihomo)" || exit 1
+    export DEPLOY_MIHOMO_IMAGE
+    compose config --quiet
+    compose up -d --no-deps --no-build --pull never --wait --wait-timeout 120 mihomo
+else
 compose config --quiet || die "Compose 配置校验失败"
 # Download and inspect the complete official image while the old container stays up.
 compose pull || die "无法拉取官方完整版镜像；旧容器没有被替换"
@@ -86,6 +113,7 @@ docker run --rm --entrypoint /usr/local/bin/mihomo \
 echo "预检通过，开始切换同名 mihomo 容器（代理会短暂中断）..."
 compose up -d --force-recreate --wait --wait-timeout 120 ||
     die "完整版 Web/Agent 健康检查失败，原始 config.yaml 保留；查看 docker logs mihomo"
+fi
 
 # A healthy Web server alone does not prove the supervised kernel has started.
 for attempt in $(seq 1 30); do

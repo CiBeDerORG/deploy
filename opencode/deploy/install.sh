@@ -31,7 +31,11 @@ OWNER_GROUP="$(id -gn "$OWNER_USER" 2>/dev/null || id -gn)"
 
 
 compose() {
-    docker compose "$@"
+    if [[ -n "${DEPLOY_PORT_MAPPING_OVERRIDE:-}" ]]; then
+        deploy_compose_optional_ports "$DEPLOY_DIR/docker-compose.yaml" "$DEPLOY_PORT_MAPPING_OVERRIDE" "$@"
+    else
+        docker compose "$@"
+    fi
 }
 
 check_runtime() {
@@ -172,10 +176,10 @@ fix_permissions() {
 
     # 只调整原生应用配置，绝不将部署密钥临时改为组可读。
     if ! deploy_is_macos; then
-        find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' \
+        find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' ! -name 'docker-compose.easy.yaml' \
             -exec chown "$OWNER_USER:$OWNER_GROUP" {} +
     fi
-    find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' -exec chmod 0660 {} +
+    find "$CONFIG_DIR" -type f ! -name '.env' ! -name '.secrets' ! -name 'docker-compose.easy.yaml' -exec chmod 0660 {} +
     [ ! -f "$CONFIG_FILE" ] || chmod 0660 "$CONFIG_FILE"
     # 应用原生配置允许维护组编辑；部署凭据保持 root 专属且不可由组成员替换。
     if [ "$ENV_FILE" = "$CONFIG_DIR/.env" ]; then
@@ -237,7 +241,7 @@ wait_healthy() {
 }
 
 case "$MODE" in
-    install|update)
+    install|update|reconfigure-ports)
         ;;
     *)
         echo "未知模式: $MODE" >&2
@@ -271,8 +275,12 @@ generate_opencode_password() {
 
 check_runtime
 prepare_env
-generate_opencode_password
-validate_build_proxy
+if [[ "$MODE" == reconfigure-ports ]]; then
+    [[ -n "${OPENCODE_SERVER_PASSWORD:-}" ]] || { echo "已有认证配置不可用" >&2; exit 1; }
+else
+    generate_opencode_password
+    validate_build_proxy
+fi
 
 [ -d "$DEPLOY_DIR" ] || {
     echo "部署目录不存在: $DEPLOY_DIR" >&2
@@ -284,7 +292,13 @@ validate_build_proxy
     exit 1
 }
 
-fix_permissions
+if [[ "$MODE" == reconfigure-ports ]]; then
+    for dir in "$CONFIG_DIR" "$DATA_DIR" "$STATE_DIR" "$WORKSPACE_DIR"; do
+        [[ -d "$dir" && ! -L "$dir" ]] || { echo "已有 OpenCode 目录不可用" >&2; exit 1; }
+    done
+else
+    fix_permissions
+fi
 cd "$DEPLOY_DIR"
 
 IMAGE_SOURCES_LIB="$SOFTWARE_ROOT/deploy/lib/image-sources.sh"
@@ -300,6 +314,25 @@ DEPLOY_OPENCODE_CLI_VERSION="$OPENCODE_CLI_VERSION"
 export DEPLOY_OPENCODE_LOCAL_IMAGE DEPLOY_OPENCODE_CLI_VERSION
 IMAGE_CONFIG_FILE="$SOFTWARE_ROOT/deploy/.env"
 [ -f "$IMAGE_CONFIG_FILE" ] || IMAGE_CONFIG_FILE="$ENV_FILE"
+PORT_MAPPING_LIB="$SOFTWARE_ROOT/deploy/lib/docker-port-mapping.sh"
+[ -f "$PORT_MAPPING_LIB" ] || PORT_MAPPING_LIB="$SOFTWARE_ROOT/lib/docker-port-mapping.sh"
+DEPLOY_PORT_MAPPING_OVERRIDE=""
+if [[ -e "$BASE_DIR/deploy/docker-port-mapping.env" || -L "$BASE_DIR/deploy/docker-port-mapping.env" ]]; then
+    [ -f "$PORT_MAPPING_LIB" ] || { echo "缺少 Docker 端口映射公共模块，请同步 Deploy" >&2; exit 1; }
+    # shellcheck source=../../lib/docker-port-mapping.sh
+    source "$PORT_MAPPING_LIB"
+    deploy_prepare_port_mapping "$BASE_DIR" || exit 1
+fi
+
+if [[ "$MODE" == reconfigure-ports ]]; then
+    [[ "${DEPLOY_PORT_MAPPING_SERVICE:-}" == "$SERVICE" ]] || { echo "未声明当前服务的端口能力" >&2; exit 1; }
+    DEPLOY_OPENCODE_LOCAL_IMAGE="$(deploy_existing_service_image "$BASE_DIR" opencode "$SERVICE" "$CONTAINER")" || exit 1
+    export DEPLOY_OPENCODE_LOCAL_IMAGE DEPLOY_OPENCODE_BASE_IMAGE
+    compose config --quiet
+    compose up -d --no-deps --no-build --pull never --wait --wait-timeout 180 "$SERVICE"
+    wait_healthy
+    exit 0
+fi
 deploy_prepare_images "$SOFTWARE_ROOT" "$IMAGE_CONFIG_FILE" DEPLOY_OPENCODE_BASE_IMAGE
 
 echo "=================================================="
