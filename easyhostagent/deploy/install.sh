@@ -57,8 +57,8 @@ agent_find_lock_owner() {
     # 锁文件只由本安装脚本持有；扫描进程参数定位旧安装脚本，再终止它的进程树。
     for proc in /proc/[0-9]*/cmdline; do
         [[ -r "$proc" ]] || continue
-        pid="\${proc#/proc/}"
-        pid="\${pid%/cmdline}"
+        pid="${proc#/proc/}"
+        pid="${pid%/cmdline}"
         [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
         if tr '\0' '\n' < "$proc" | grep -Fxq "$HERE/install.sh"; then
             LOCK_OWNER_PID="$pid"
