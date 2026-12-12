@@ -46,7 +46,7 @@ agent_signal_lock_holders() {
         pid="${fd#/proc/}"
         pid="${pid%%/*}"
         [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
-        [[ \${signalled[$pid]+yes} ]] && continue
+        [[ ${signalled[$pid]+yes} ]] && continue
         signalled[$pid]=1
         kill -"$signal" "$pid" 2>/dev/null || true
     done
@@ -54,7 +54,7 @@ agent_signal_lock_holders() {
 
 agent_find_lock_owner() {
     local proc pid
-    # 锁文件只由本安装脚本持有；扫描进程参数定位旧安装脚本，再终止它的进程树。
+    # 锁文件只由本安装脚本持有；扫描进程参数定位旧安装脚本。
     for proc in /proc/[0-9]*/cmdline; do
         [[ -r "$proc" ]] || continue
         pid="${proc#/proc/}"
