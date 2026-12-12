@@ -36,19 +36,19 @@ agent_stop_previous_update_job() {
     systemctl reset-failed easyhostagent-self-update.timer easyhostagent-self-update.service >/dev/null 2>&1 || true
 }
 
-agent_collect_process_tree() {
-    local parent child index=0
-    local -a pending=("$1")
-    local -A seen=()
-    while (( index < ${#pending[@]} )); do
-        parent="${pending[index]}"
-        ((index+=1))
-        [[ ${seen[$parent]+yes} ]] && continue
-        seen[$parent]=1
-        printf '%s\n' "$parent"
-        while IFS= read -r child; do
-            if [[ "$child" =~ ^[0-9]+$ ]] && [[ -z "${seen[$child]:-}" ]]; then pending+=("$child"); fi
-        done < <(ps -o pid= --ppid "$parent" 2>/dev/null || true)
+agent_signal_lock_holders() {
+    local signal="$1" fd pid
+    local -A signalled=()
+    # flock 锁绑定 open-file-description；所有继承该锁 FD 的进程都必须退出。
+    for fd in /proc/[0-9]*/fd/*; do
+        [[ -e "$fd" ]] || continue
+        [[ "$fd" -ef "$lock_path" ]] || continue
+        pid="\${fd#/proc/}"
+        pid="\${pid%%/*}"
+        [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
+        [[ \${signalled[$pid]+yes} ]] && continue
+        signalled[$pid]=1
+        kill -"$signal" "$pid" 2>/dev/null || true
     done
 }
 
@@ -87,19 +87,13 @@ agent_acquire_update_lock() {
     fi
     [[ "$owner_pid" != "$BASHPID" && -r "/proc/$owner_pid/cmdline" ]] ||
         agent_fail "强制更新发现无效的旧锁持有进程（PID $owner_pid）"
-    local -a process_tree=()
-    mapfile -t process_tree < <(agent_collect_process_tree "$owner_pid")
-    # 只终止已确认的官方安装脚本进程树；不删除锁文件，不触碰其他应用进程。
-    for pid in "${process_tree[@]}"; do
-        kill -TERM "$pid" 2>/dev/null || true
-    done
+    # 已确认锁由官方安装脚本持有；终止所有继承该锁 FD 的旧任务进程。
+    agent_signal_lock_holders TERM
     for _ in {1..50}; do
         flock -n 8 && return 0
         sleep 0.1
     done
-    for pid in "${process_tree[@]}"; do
-        kill -KILL "$pid" 2>/dev/null || true
-    done
+    agent_signal_lock_holders KILL
     for _ in {1..30}; do
         flock -n 8 && return 0
         sleep 0.1
