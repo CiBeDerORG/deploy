@@ -63,7 +63,7 @@ agent_find_lock_owner() {
         [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
         if [[ -r "/proc/$pid/cmdline" ]] &&
             tr '\0' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
-            printf '%s\n' "$pid"
+            LOCK_OWNER_PID="$pid"
             return 0
         fi
     done
@@ -77,7 +77,9 @@ agent_acquire_update_lock() {
     [[ "$mode" == force-update ]] || agent_fail "已有 EasyHostAgent 安装或更新正在运行"
     local lock_path="$SOFTWARE_ROOT/deploy/state/easyhostagent.lock"
     local owner_pid
-    owner_pid="$(agent_find_lock_owner 2>/dev/null || true)"
+    LOCK_OWNER_PID=""
+    agent_find_lock_owner || true
+    owner_pid="$LOCK_OWNER_PID"
     if [[ ! "$owner_pid" =~ ^[1-9][0-9]*$ ]]; then
         for _ in {1..30}; do
             flock -n 8 && return 0
