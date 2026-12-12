@@ -43,8 +43,8 @@ agent_signal_lock_holders() {
     for fd in /proc/[0-9]*/fd/*; do
         [[ -e "$fd" ]] || continue
         [[ "$fd" -ef "$lock_path" ]] || continue
-        pid="\${fd#/proc/}"
-        pid="\${pid%%/*}"
+        pid="${fd#/proc/}"
+        pid="${pid%%/*}"
         [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
         [[ \${signalled[$pid]+yes} ]] && continue
         signalled[$pid]=1
