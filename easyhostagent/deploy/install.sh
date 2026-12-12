@@ -46,7 +46,7 @@ agent_signal_lock_holders() {
         pid="${fd#/proc/}"
         pid="${pid%%/*}"
         [[ "$pid" =~ ^[1-9][0-9]*$ && "$pid" != "$BASHPID" ]] || continue
-        [[ ${signalled[$pid]+yes} ]] && continue
+        [[ -n "${signalled[$pid]+yes}" ]] && continue
         signalled[$pid]=1
         kill -"$signal" "$pid" 2>/dev/null || true
     done
