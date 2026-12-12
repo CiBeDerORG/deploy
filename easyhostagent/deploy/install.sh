@@ -52,6 +52,21 @@ agent_collect_process_tree() {
     done
 }
 
+agent_find_installer_ancestor() {
+    local pid="$1" parent
+    for _ in {1..12}; do
+        [[ -r "/proc/$pid/cmdline" ]] || return 1
+        if tr '\0' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
+            printf '%s\n' "$pid"
+            return 0
+        fi
+        parent="$(awk '/^PPid:/ { print $2 }' "/proc/$pid/status" 2>/dev/null || true)"
+        [[ "$parent" =~ ^[1-9][0-9]*$ && "$parent" != "$pid" ]] || break
+        pid="$parent"
+    done
+    return 1
+}
+
 agent_acquire_update_lock() {
     if flock -n 8; then
         return 0
@@ -59,8 +74,12 @@ agent_acquire_update_lock() {
     [[ "$mode" == force-update ]] || agent_fail "已有 EasyHostAgent 安装或更新正在运行"
     command -v lslocks >/dev/null 2>&1 || agent_fail "强制更新无法识别旧锁持有进程（缺少 lslocks）；未终止任何进程"
     local lock_path="$SOFTWARE_ROOT/deploy/state/easyhostagent.lock"
-    local owner_pid
-    owner_pid="$(lslocks --noheadings --raw --output PID,PATH 2>/dev/null | awk -v path="$lock_path" '$2 == path { print $1; exit }')"
+    local lock_pid owner_pid
+    lock_pid="$(lslocks --noheadings --raw --output PID,PATH 2>/dev/null | awk -v path="$lock_path" '$2 == path { print $1; exit }')"
+    owner_pid=""
+    if [[ "$lock_pid" =~ ^[1-9][0-9]*$ ]]; then
+        owner_pid="$(agent_find_installer_ancestor "$lock_pid" 2>/dev/null || true)"
+    fi
     if [[ ! "$owner_pid" =~ ^[1-9][0-9]*$ ]]; then
         for _ in {1..30}; do
             flock -n 8 && return 0
@@ -69,11 +88,7 @@ agent_acquire_update_lock() {
         agent_fail "强制更新无法安全识别旧锁持有进程；未删除锁文件，也未启动并发更新"
     fi
     [[ "$owner_pid" != "$BASHPID" && -r "/proc/$owner_pid/cmdline" ]] ||
-        agent_fail "强制更新发现无效的旧锁持有 PID：$owner_pid"
-    if ! tr '\0' '\n' < "/proc/$owner_pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
-        agent_fail "更新锁由非 EasyHostAgent 安装脚本进程持有（PID $owner_pid）；为避免误杀未解除锁"
-    fi
-
+        agent_fail "强制更新发现无效的旧锁持有进程（锁 PID $lock_pid）"
     local -a process_tree=()
     mapfile -t process_tree < <(agent_collect_process_tree "$owner_pid")
     # 只终止已确认的官方安装脚本进程树；不删除锁文件，不触碰其他应用进程。
