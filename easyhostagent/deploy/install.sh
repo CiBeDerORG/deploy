@@ -45,7 +45,7 @@ agent_collect_process_tree() {
         ((index+=1))
         [[ ${seen[$parent]+yes} ]] && continue
         seen[$parent]=1
-        printf '%s\\n' "$parent"
+        printf '%s\n' "$parent"
         while IFS= read -r child; do
             if [[ "$child" =~ ^[0-9]+$ ]] && [[ -z "${seen[$child]:-}" ]]; then pending+=("$child"); fi
         done < <(ps -o pid= --ppid "$parent" 2>/dev/null || true)
@@ -70,7 +70,7 @@ agent_acquire_update_lock() {
     fi
     [[ "$owner_pid" != "$BASHPID" && -r "/proc/$owner_pid/cmdline" ]] ||
         agent_fail "强制更新发现无效的旧锁持有 PID：$owner_pid"
-    if ! tr '\\0' '\\n' < "/proc/$owner_pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
+    if ! tr '\0' '\n' < "/proc/$owner_pid/cmdline" | grep -Fxq "$HERE/install.sh"; then
         agent_fail "更新锁由非 EasyHostAgent 安装脚本进程持有（PID $owner_pid）；为避免误杀未解除锁"
     fi
 
