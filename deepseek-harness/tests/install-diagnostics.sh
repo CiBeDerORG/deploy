@@ -13,7 +13,16 @@ prepare_runtime() { check runtime; }
 check_owner() { check owner; }
 prepare_directories() { check dirs; }
 verify_directory_permissions() { check permissions; }
-compose() { check "$1"; }
+compose() {
+  if [[ "$1" == build ]]; then
+    if [[ "$DSH_VERSION" == latest ]]; then
+      [[ "$*" == 'build --pull --no-cache deepseek-harness' ]] || return 1
+    else
+      [[ "$*" == 'build --pull deepseek-harness' ]] || return 1
+    fi
+  fi
+  check "$1"
+}
 docker() { return 1; }
 STUB
 cat > "$tmp/get-install-result.sh" <<'STUB'
@@ -21,6 +30,8 @@ cat > "$tmp/get-install-result.sh" <<'STUB'
 [[ "$FAIL_STAGE" != result ]] || exit 1
 printf 'secret-value-must-not-appear\n'
 STUB
+for version in latest 0.2.2-rc.1; do
+export DSH_VERSION="$version"
 for item in 'runtime:加载运行配置' 'owner:核验现有容器' 'dirs:准备工作目录' 'config:校验 Docker Compose' 'build:构建 Docker 镜像' 'permissions:检查容器数据' 'up:启动容器' 'result:读取认证初始化结果'; do
   if output="$(FAIL_STAGE="${item%%:*}" bash "$tmp/install.sh" 2>&1)"; then
     echo '错误：失败脚本被当作成功' >&2; exit 1
@@ -30,4 +41,5 @@ for item in 'runtime:加载运行配置' 'owner:核验现有容器' 'dirs:准备
 done
 output="$(FAIL_STAGE=none bash "$tmp/install.sh" 2>&1)"
 [[ "$output" != *'DSH 安装失败'* && "$output" != *secret-value-must-not-appear* ]]
-echo '安装阶段安全诊断回归通过'
+done
+echo '固定版本与 latest 安装阶段安全诊断及构建缓存策略回归通过'
