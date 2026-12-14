@@ -2,7 +2,6 @@ import http from 'node:http';
 import { isIPv4 } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
 
 const AUTH = '/dsh-webui-auth';
 const LOGIN = `${AUTH}/login`;
@@ -30,7 +29,7 @@ function answer(res, status, message, extra = {}) {
 // 0.4.x 起 status 需要认证 Peer；匿名状态须结合导航闸门和登录页确认。
 function modernContract() {
   try {
-    const version = readFileSync('/opt/dsh/auth-version', 'utf8').trim();
+    const version = process.env.DSH_AUTH_VERSION || '';
     const [major, minor] = version.split('.').map(Number);
     return major > 0 || (major === 0 && minor >= 4);
   } catch { return false; }
