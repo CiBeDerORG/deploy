@@ -16,8 +16,11 @@ trap cleanup EXIT
 trap 'exit 143' TERM INT
 plugin="$DSH_HOME/profiles/web/node_modules/dsh-webui-auth/package.json"
 installed="$(node -e 'try { console.log(require(process.argv[1]).version) } catch {}' "$plugin")"
-if [[ "$installed" != "$DSH_AUTH_VERSION" ]]; then
-  dsh plugin --profile web add "dsh-webui-auth@$DSH_AUTH_VERSION" >/dev/null 2>&1 || { echo '认证插件安装失败，请检查网络、版本与数据目录权限' >&2; exit 1; }
+# 构建时解析滚动标签为确切版本；重启不会自动漂移或重复安装。
+auth_version="$(cat /opt/dsh/auth-version)"
+[[ "$auth_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo '认证插件版本无效' >&2; exit 1; }
+if [[ "$installed" != "$auth_version" ]]; then
+  dsh plugin --profile web add "dsh-webui-auth@$auth_version" >/dev/null 2>&1 || { echo '认证插件安装失败，请检查网络、版本与数据目录权限' >&2; exit 1; }
 fi
 cd /workspace
 # 多个实际访问 IP 均加入 DSH 原生 Host/Origin 信任栅栏，保留浏览器实际 authority。
