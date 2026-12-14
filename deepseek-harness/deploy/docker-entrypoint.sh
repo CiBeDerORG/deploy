@@ -17,7 +17,7 @@ trap 'exit 143' TERM INT
 plugin="$DSH_HOME/profiles/web/node_modules/dsh-webui-auth/package.json"
 installed="$(node -e 'try { console.log(require(process.argv[1]).version) } catch {}' "$plugin")"
 if [[ "$installed" != "$DSH_AUTH_VERSION" ]]; then
-  dsh plugin --profile web add "dsh-webui-auth@$DSH_AUTH_VERSION" >/dev/null 2>&1 || { echo '认证插件安装失败，请检查网络、版本与数据目录权限' >&2; exit 1; }
+  dsh plugin --profile web add "dsh-webui-auth@$DSH_AUTH_VERSION" --registry="${npm_config_registry:-https://registry.npmjs.org/}" >/dev/null 2>&1 || { echo '认证插件安装失败，请检查网络、版本与数据目录权限' >&2; exit 1; }
 fi
 cd /workspace
 # 多个实际访问 IP 均加入 DSH 原生 Host/Origin 信任栅栏，保留浏览器实际 authority。
