@@ -20,7 +20,7 @@ stage='校验 Docker Compose 配置'
 compose config --quiet
 stage='构建 Docker 镜像（检查镜像仓库、APT、npm 网络与磁盘空间）'
 # npm 滚动标签必须重新解析，避免 Docker 复用旧版本安装层。
-if [[ "$DSH_VERSION" == latest ]]; then
+if [[ "$DSH_VERSION" == latest || "$DSH_AUTH_VERSION" == latest ]]; then
   compose build --pull --no-cache deepseek-harness
 else
   compose build --pull deepseek-harness
