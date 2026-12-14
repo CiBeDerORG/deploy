@@ -1,6 +1,6 @@
 # DeepSeek Harness Docker
 
-应用清单已启用，可通过 EasyNetTopo 应用商店安装；用户真机验收和 DSH 三仓库专项联调尚未完成。仓库版本清单使用 DSH 的 npm latest 标签，dsh-webui-auth 也使用 npm latest；每次安装或更新先使用 Node 基础镜像查询 npm latest，再将两个确切版本传入 Docker 构建；默认保留分层缓存，版本不变时复用镜像层，只有认证插件变化时不重新安装 DSH。基础镜像更新或缓存不存在时重新构建基础依赖层，APT 请求设置 30 秒超时和有限重试。重启不自动漂移。0.4.x 使用新认证 Provider 契约，旧版仍保留原有检查；滚动发布须通过认证和健康检查。应用安装包携带由中央 lib/versions.env 生成的版本快照 deploy/versions.env，CI 检查两者一致；不依赖宿主历史共享版本读取器。修改版本策略时需同步生成快照。
+应用清单已启用，可通过 EasyNetTopo 应用商店安装；用户真机验收和 DSH 三仓库专项联调尚未完成。仓库版本清单固定 DSH 0.3.0-rc.2 和 dsh-webui-auth 0.4.0，采用原始 Dockerfile 和普通 Compose 构建缓存，不在安装前额外查询 npm，也不禁用缓存。升级通过修改中央版本清单及快照中的版本号完成；原始构建层同时包含 APT 和 npm 安装，版本变化或基础镜像变化时仍可能重新执行 APT。0.4.x 使用新认证 Provider 契约，保留旧版检查；版本升级须通过认证和健康检查。应用安装包携带由中央 lib/versions.env 生成的版本快照 deploy/versions.env，CI 检查两者一致；不依赖宿主历史共享版本读取器。修改版本策略时需同步生成快照。
 
 ## 1. 配置
 
