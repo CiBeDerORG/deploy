@@ -16,12 +16,9 @@ stage='核验现有容器归属'
 check_owner
 stage='准备工作目录和持久化目录'
 prepare_directories
-stage='解析 DSH 与认证插件版本'
-resolve_dsh_versions
 stage='校验 Docker Compose 配置'
 compose config --quiet
 stage='构建 Docker 镜像（检查镜像仓库、APT、npm 网络与磁盘空间）'
-# 版本已解析为确切值，保留 Docker 分层缓存；版本变化仅使对应层失效。
 compose build --pull deepseek-harness
 stage='检查容器数据和工作目录读写权限'
 verify_directory_permissions
