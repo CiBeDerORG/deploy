@@ -54,3 +54,20 @@ if DSH_APT_MIRROR=invalid.example bash -c "$mirror_command" -- "$source_file" >/
 fi
 cmp "$tmp/expected.sources" "$source_file"
 echo 'APT 镜像源选择、Debian 安全更新源及签名配置回归通过'
+
+# 验证 Dockerfile 实际 npm 源选择命令及构建、运行传递关系。
+dockerfile="$repo/deepseek-harness/deploy/Dockerfile"
+npm_command="$(sed -n '/^RUN case "\$DSH_NPM_REGISTRY"/,/^    esac$/p' "$dockerfile" | sed '1s/^RUN //')"
+[[ -n "$npm_command" ]]
+for registry in https://registry.npmjs.org/ https://mirrors.tencent.com/npm/ https://registry.npmmirror.com/; do
+  DSH_NPM_REGISTRY="$registry" bash -c "$npm_command"
+done
+for registry in http://registry.npmjs.org/ https://invalid.example/ 'https://registry.npmjs.org/; echo bad'; do
+  if DSH_NPM_REGISTRY="$registry" bash -c "$npm_command" >/dev/null 2>&1; then
+    echo '非法 npm 源被接受' >&2; exit 1
+  fi
+done
+grep -Fx 'ENV npm_config_registry=$DSH_NPM_REGISTRY' "$dockerfile" >/dev/null
+grep -F 'DSH_NPM_REGISTRY: "${DSH_NPM_REGISTRY:-https://registry.npmjs.org/}"' "$repo/deepseek-harness/deploy/docker-compose.yaml" >/dev/null
+grep -F -- '--registry="${npm_config_registry:-https://registry.npmjs.org/}"' "$repo/deepseek-harness/deploy/docker-entrypoint.sh" >/dev/null
+echo 'npm 源选择、非法输入及认证插件源传递回归通过'
