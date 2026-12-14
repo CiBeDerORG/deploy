@@ -32,6 +32,15 @@ fields:
   custom_input: true
   editable: true
   pattern: '^(deb\.debian\.org|mirrors\.cloud\.tencent\.com)?$'
+- key: DSH_NPM_REGISTRY
+  label: npm 软件源
+  type: string
+  required: false
+  default: ''
+  description: 留空使用 npm 官方源；国内服务器可填写 https://mirrors.tencent.com/npm/ 或 https://registry.npmmirror.com/，用于 DSH、pnpm 和认证插件安装
+  custom_input: true
+  editable: true
+  pattern: '^(https://registry\.npmjs\.org/|https://mirrors\.tencent\.com/npm/|https://registry\.npmmirror\.com/)?$'
 - key: EASY_DOCKER_EXTRA_PORTS
   label: 自定义端口映射
   type: port_ranges
