@@ -6,6 +6,12 @@ RUN test -n "$DSH_VERSION" && test -n "$DSH_AUTH_VERSION" \
     && apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 tini \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --global "@deepseek-ai/dsh@$DSH_VERSION" pnpm@10.11.0 \
+    && mkdir -p /opt/dsh \
+    && auth_version="$(npm view "dsh-webui-auth@$DSH_AUTH_VERSION" version)" \
+    && printf '%s\n' "$auth_version" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.-]+)?$' \
+    && test "$(printf '%s\n' "$auth_version" | wc -l)" -eq 1 \
+    && printf '%s\n' "$auth_version" > /opt/dsh/auth-version \
+    && chmod 0644 /opt/dsh/auth-version \
     && npm cache clean --force
 ENV DSH_AUTH_VERSION=$DSH_AUTH_VERSION DSH_HOME=/data HOME=/data/home
 COPY docker-entrypoint.sh auth-gateway.mjs read-setup-token.mjs install-result.mjs /opt/dsh/

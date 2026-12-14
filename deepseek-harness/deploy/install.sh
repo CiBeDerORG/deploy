@@ -19,7 +19,12 @@ prepare_directories
 stage='校验 Docker Compose 配置'
 compose config --quiet
 stage='构建 Docker 镜像（检查镜像仓库、APT、npm 网络与磁盘空间）'
-compose build --pull deepseek-harness
+# npm 滚动标签必须重新解析，避免 Docker 复用旧版本安装层。
+if [[ "$DSH_VERSION" == latest || "$DSH_AUTH_VERSION" == latest ]]; then
+  compose build --pull --no-cache deepseek-harness
+else
+  compose build --pull deepseek-harness
+fi
 stage='检查容器数据和工作目录读写权限'
 verify_directory_permissions
 stage='启动容器与等待健康检查'

@@ -2,6 +2,7 @@ import http from 'node:http';
 import { isIPv4 } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const AUTH = '/dsh-webui-auth';
 const LOGIN = `${AUTH}/login`;
@@ -26,7 +27,43 @@ function answer(res, status, message, extra = {}) {
   res.end(message);
 }
 
-export function probeAuth({ targetHost, targetPort, authority, timeout = 3000, cookie }) {
+// 0.4.x 起 status 需要认证 Peer；匿名状态须结合导航闸门和登录页确认。
+function modernContract() {
+  try {
+    const version = readFileSync('/opt/dsh/auth-version', 'utf8').trim();
+    const [major, minor] = version.split('.').map(Number);
+    return major > 0 || (major === 0 && minor >= 4);
+  } catch { return false; }
+}
+
+function publicProbe({ targetHost, targetPort, authority, timeout }, path) {
+  return new Promise(resolve => {
+    const r = http.get({hostname:targetHost,port:targetPort,path,headers:{host:authority,accept:'text/html','sec-fetch-dest':'document'},agent:false}, res => {
+      let body = '', length = 0;
+      res.setEncoding('utf8');
+      res.on('data', part => {
+        length += Buffer.byteLength(part);
+        if (length > 131072) { res.destroy(); resolve(null); } else body += part;
+      });
+      res.on('error', () => resolve(null));
+      res.on('end', () => resolve({status:res.statusCode,location:res.headers.location,body}));
+    });
+    r.setTimeout(timeout, () => r.destroy());
+    r.on('error', () => resolve(null));
+  });
+}
+
+async function probeModernAnonymous(options) {
+  const navigation = await publicProbe(options, '/');
+  if (!navigation || navigation.status !== 302 || navigation.location !== LOGIN) return 'unavailable';
+  const login = await publicProbe(options, LOGIN);
+  if (!login || login.status !== 200) return 'unavailable';
+  const modes = [...login.body.matchAll(/var MODE = "(setup|login)";/g)];
+  if (modes.length !== 1) return 'unavailable';
+  return modes[0][1] === 'setup' ? 'pending_setup' : 'unauthorized';
+}
+
+export function probeAuth({ targetHost, targetPort, authority, timeout = 3000, cookie, modern = modernContract() }) {
   return new Promise(resolve => {
     const headers = { host: authority, accept: 'application/json' };
     if (cookie) headers.cookie = cookie;
@@ -37,7 +74,14 @@ export function probeAuth({ targetHost, targetPort, authority, timeout = 3000, c
       res.on('error', () => resolve('unavailable'));
       res.on('end', () => {
         try {
+          if (modern && res.statusCode === 401) {
+            return resolve(probeModernAnonymous({targetHost,targetPort,authority,timeout}));
+          }
           const body = JSON.parse(data);
+          if (modern) {
+            if (res.statusCode === 200 && body.supported === true && body.enabled === true && body.disabled === false && body.carrier === 'session') return resolve('authenticated');
+            return resolve('unavailable');
+          }
           if (res.statusCode === 401 && body.error === 'unauthorized') return resolve('unauthorized');
           if (res.statusCode !== 200 || body.gate?.ok !== true || !['handler','resource'].includes(body.fallback)) return resolve('unavailable');
           if (body.enabled === false && body.carrier === null) return resolve('pending_setup');
@@ -54,7 +98,7 @@ export function probeAuth({ targetHost, targetPort, authority, timeout = 3000, c
 
 // 使用非回环地址连接 DSH，避免触发插件的桌面端回环宿主豁免。
 // 网关只校验上游插件会话，不创建任何账号、密码或会话。
-export function createGateway({ targetHost, targetPort, authority, trustedAuthorities = [], wildcardIPv4 = false, timeout = 3000 }) {
+export function createGateway({ targetHost, targetPort, authority, trustedAuthorities = [], wildcardIPv4 = false, timeout = 3000, modern = modernContract() }) {
   if (!isIPv4(targetHost) || targetHost.startsWith('127.') || targetHost === '0.0.0.0') throw new Error('DSH 内部地址必须为非回环 IPv4');
   if (!Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535 || !authority || /[\s/\\@]/.test(authority)) throw new Error('网关配置错误');
   // 附加 authority 只接受部署脚本枚举的具体 IPv4，并约束访问端口。
@@ -102,7 +146,7 @@ export function createGateway({ targetHost, targetPort, authority, trustedAuthor
     if (url.origin !== 'http://' + target || url.username || url.password) throw Error('unsafe redirect');
     return 'http://' + req.headers.host + url.pathname + url.search + url.hash;
   }
-  const probe = (req, cookie) => probeAuth({targetHost,targetPort,authority:upstreamAuthority(req),timeout,cookie});
+  const probe = (req, cookie) => probeAuth({targetHost,targetPort,authority:upstreamAuthority(req),timeout,cookie,modern});
   function valid(req) {
     return (allowed.has(req.headers.host) || (wildcardIPv4 && ipv4Authority(req.headers.host))) &&
       (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host) &&
