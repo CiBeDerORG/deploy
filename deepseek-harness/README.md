@@ -8,6 +8,8 @@ Linux 默认软件根目录 /opt/software，fnOS 默认 /vol3/1000/software。�
 
 APT 软件源为可选普通配置 `DSH_APT_MIRROR`，默认留空（Debian 官方源 `deb.debian.org`）。腾讯云或国内服务器可在应用安装配置或运行配置 `.env` 中设置 `DSH_APT_MIRROR=mirrors.cloud.tencent.com`，保存后执行更新。仅修改构建镜像中的 Debian 主源及安全更新源，保留原签名验证，不改变宿主机配置、npm 源或 Docker 缓存策略。更改软件源后需要重新构建相应层。
 
+npm 软件源为独立可选配置 `DSH_NPM_REGISTRY`，默认留空使用 `https://registry.npmjs.org/`。腾讯云服务器建议设置 `DSH_NPM_REGISTRY=https://mirrors.tencent.com/npm/`，也支持 `https://registry.npmmirror.com/`。地址需保留末尾斜杠。构建期间 npm 安装 DSH、pnpm，及运行期间通过 pnpm 安装认证插件时均使用所选源；不修改宿主机 npm 配置，不关闭 TLS 证书校验，不改变固定版本或禁用构建缓存。镜像站同步延迟、外部下载地址及网络质量仍可能影响安装。已有正确版本的认证插件不会重复安装。
+
 ## 2. 环境
 
 Docker Engine、Compose v2（支持 up --wait）、可访问 npm 和基础镜像仓库。amd64/arm64 和 macOS 均需真实环境验证；Linux/fnOS CLI 为候选入口，macOS CLI 尚未适配、Windows 不支持。仅发布 Web 网关端口，内部 DSH 端口 3081 不发布。不要加入不可信共享 Docker 网络，不建议暴露公网；当前为 HTTP 直连，HTTPS 接入须单独验收。
