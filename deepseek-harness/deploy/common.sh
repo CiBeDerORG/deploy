@@ -85,6 +85,26 @@ load_dsh_versions() {
     [[ -n "${!version_key:-}" ]] || fail "DSH 安装包缺少版本字段 $version_key"
   done
 }
+# 仅在安装/更新时解析滚动标签，不影响卸载、查询及端口调整。
+# 使用已有 Node 基础镜像查询 npm，无需在宿主安装 Node/npm，也不挂载应用数据。
+resolve_dsh_package_version() {
+  local package="$1" version="$2"
+  if [[ "$version" == latest ]]; then
+    version="$(docker run --rm --pull missing --entrypoint npm "$DSH_BASE_IMAGE" \
+      view "$package@latest" version --prefer-online --fetch-retries=2 \
+      --fetch-retry-mintimeout=1000 --fetch-retry-maxtimeout=5000 --fetch-timeout=30000)" || return 1
+  fi
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || return 1
+  printf '%s\n' "$version"
+}
+resolve_dsh_versions() {
+  local dsh_version auth_version
+  dsh_version="$(resolve_dsh_package_version @deepseek-ai/dsh "$DSH_VERSION")" || fail '无法解析 DSH 版本，请检查 npm 网络及版本配置'
+  auth_version="$(resolve_dsh_package_version dsh-webui-auth "$DSH_AUTH_VERSION")" || fail '无法解析认证插件版本，请检查 npm 网络及版本配置'
+  export DSH_VERSION="$dsh_version" DSH_AUTH_VERSION="$auth_version"
+  printf 'DSH 目标版本：%s；认证插件目标版本：%s\n' "$DSH_VERSION" "$DSH_AUTH_VERSION"
+}
+
 prepare_runtime() {
   local lib="$SOFTWARE_ROOT/deploy/lib"
   [[ -f "$lib/platform.sh" ]] || lib="$SOFTWARE_ROOT/lib"
