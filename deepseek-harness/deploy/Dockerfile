@@ -9,6 +9,13 @@ RUN case "$DSH_APT_MIRROR" in \
       mirrors.cloud.tencent.com) sed -i '/^URIs:/s|deb\.debian\.org|mirrors.cloud.tencent.com|g' /etc/apt/sources.list.d/debian.sources ;; \
       *) echo 'DSH APT 软件源无效' >&2; exit 1 ;; \
     esac
+ARG DSH_NPM_REGISTRY=https://registry.npmjs.org/
+# 在访问网络前拒绝非受支持的 npm 源。
+RUN case "$DSH_NPM_REGISTRY" in \
+      https://registry.npmjs.org/|https://mirrors.tencent.com/npm/|https://registry.npmmirror.com/) : ;; \
+      *) echo 'DSH npm 软件源无效' >&2; exit 1 ;; \
+    esac
+ENV npm_config_registry=$DSH_NPM_REGISTRY
 RUN test -n "$DSH_VERSION" && test -n "$DSH_AUTH_VERSION" \
     && apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 tini \
     && rm -rf /var/lib/apt/lists/* \

@@ -9,6 +9,7 @@ services:
         DSH_VERSION: "${DSH_VERSION:?请加载仓库版本配置}"
         DSH_AUTH_VERSION: "${DSH_AUTH_VERSION:?请加载仓库版本配置}"
         DSH_APT_MIRROR: "${DSH_APT_MIRROR:-deb.debian.org}"
+        DSH_NPM_REGISTRY: "${DSH_NPM_REGISTRY:-https://registry.npmjs.org/}"
         DSH_RUN_UID: "${DSH_RUN_UID:-1000}"
         DSH_RUN_GID: "${DSH_RUN_GID:-1000}"
     container_name: deepseek-harness
