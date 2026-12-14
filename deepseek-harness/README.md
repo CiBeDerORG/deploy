@@ -6,6 +6,8 @@
 
 Linux 默认软件根目录 /opt/software，fnOS 默认 /vol3/1000/software。运行配置位于 <SOFTWARE_ROOT>/deepseek-harness/config/.env，默认回环 IPv4 127.0.0.1、端口 3080，工作目录留空时使用应用内 workspace，不存在时自动创建。安装程序自动选择非 root 运行身份：优先保留已有容器或认证数据目录的身份，首次 Linux/fnOS 安装优先使用已有工作目录的非 root 所有者，否则使用 1000:1000；macOS 使用登录用户。UID/GID 无需填写，旧配置字段不再生效。启动前在实际容器内验证数据及工作目录的读写；Linux/fnOS 必要时仅对所选工作目录本身增加所有者权限或用户 ACL（需 setfacl 和支持 ACL 的文件系统）。不会递归修改已有项目文件或认证数据；已有子目录及文件权限仍须允许该用户访问。macOS 还需 Docker Desktop 文件共享允许访问。绑定支持 0.0.0.0（发布至所有 IPv4 网卡）、127.0.0.1（仅本机）或指定 IPv4。使用 0.0.0.0 时安装脚本枚举本机现有 IPv4 并配置 DSH 原生信任地址，初始化链接使用默认路由对应的真实 IPv4（其次首个非回环 IPv4，最后回环），不使用 0.0.0.0。全网卡模式也支持通过同一映射端口访问的 NAT 公网 IPv4，不需额外填写公网 IP；外部网关严格校验数字 IPv4 Host 与同源 Origin，再转换到核心已有受信任地址，并将登录跳转恢复为浏览器访问地址。不接受任意域名或不同端口，指定 IPv4 模式仍只接受指定地址。初始化查询返回的仍是宿主实际 IP，不自动探测公网 IP。secrets 不需用户输入。
 
+APT 软件源为可选普通配置 `DSH_APT_MIRROR`，默认留空（Debian 官方源 `deb.debian.org`）。腾讯云或国内服务器可在应用安装配置或运行配置 `.env` 中设置 `DSH_APT_MIRROR=mirrors.cloud.tencent.com`，保存后执行更新。仅修改构建镜像中的 Debian 主源及安全更新源，保留原签名验证，不改变宿主机配置、npm 源或 Docker 缓存策略。更改软件源后需要重新构建相应层。
+
 ## 2. 环境
 
 Docker Engine、Compose v2（支持 up --wait）、可访问 npm 和基础镜像仓库。amd64/arm64 和 macOS 均需真实环境验证；Linux/fnOS CLI 为候选入口，macOS CLI 尚未适配、Windows 不支持。仅发布 Web 网关端口，内部 DSH 端口 3081 不发布。不要加入不可信共享 Docker 网络，不建议暴露公网；当前为 HTTP 直连，HTTPS 接入须单独验收。

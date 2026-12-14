@@ -2,6 +2,13 @@ ARG DSH_BASE_IMAGE=node:24-bookworm-slim
 FROM ${DSH_BASE_IMAGE}
 ARG DSH_VERSION
 ARG DSH_AUTH_VERSION
+ARG DSH_APT_MIRROR=deb.debian.org
+# 仅修改镜像内部 Debian 软件源，保留发行版、签名验证与原安装流程。
+RUN case "$DSH_APT_MIRROR" in \
+      deb.debian.org) : ;; \
+      mirrors.cloud.tencent.com) sed -i '/^URIs:/s|deb\.debian\.org|mirrors.cloud.tencent.com|g' /etc/apt/sources.list.d/debian.sources ;; \
+      *) echo 'DSH APT 软件源无效' >&2; exit 1 ;; \
+    esac
 RUN test -n "$DSH_VERSION" && test -n "$DSH_AUTH_VERSION" \
     && apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 tini \
     && rm -rf /var/lib/apt/lists/* \

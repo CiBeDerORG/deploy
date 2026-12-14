@@ -23,6 +23,15 @@ fields:
   description: 绝对路径，留空使用应用内置 workspace 目录；不存在时自动创建，运行身份与权限自动处理
   custom_input: true
   editable: true
+- key: DSH_APT_MIRROR
+  label: APT 软件源
+  type: string
+  required: false
+  default: ''
+  description: 留空使用 Debian 官方源；腾讯云或国内服务器可填写 mirrors.cloud.tencent.com，仅影响 DSH 镜像构建
+  custom_input: true
+  editable: true
+  pattern: '^(deb\.debian\.org|mirrors\.cloud\.tencent\.com)?$'
 - key: EASY_DOCKER_EXTRA_PORTS
   label: 自定义端口映射
   type: port_ranges
