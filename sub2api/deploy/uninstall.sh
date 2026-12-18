@@ -11,6 +11,16 @@ source "$DEPLOY_DIR/lib.sh"
 require_root "$@"
 check_docker
 load_global_config
+
+# Compose 在执行 down 前仍会解析所有服务的 image 插值变量。
+# 卸载不应依赖 install.sh 曾经导出的进程环境，必须从仓库版本注册表重新加载。
+source "$SOFTWARE_ROOT/deploy/lib/versions.sh"
+deploy_load_versions "$SOFTWARE_ROOT"
+DEPLOY_SUB2API_IMAGE="$SUB2API_IMAGE"
+DEPLOY_SUB2API_POSTGRES_IMAGE="$SUB2API_POSTGRES_IMAGE"
+DEPLOY_SUB2API_REDIS_IMAGE="$SUB2API_REDIS_IMAGE"
+export DEPLOY_SUB2API_IMAGE DEPLOY_SUB2API_POSTGRES_IMAGE DEPLOY_SUB2API_REDIS_IMAGE
+
 export SUB2API_HTTP_PORT="${SUB2API_HTTP_PORT:-7010}"
 export SUB2API_BIND_IP="${SUB2API_BIND_IP:-0.0.0.0}"
 for name in sub2api sub2api-postgres sub2api-redis; do
